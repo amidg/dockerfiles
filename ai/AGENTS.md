@@ -34,7 +34,7 @@ Each advertises only what its device can run.
 | `llama-swap-nvidia.yaml` | `llama_swap_nvidia` | RTX 5070 8GB (laptop) | 8081 | `tiel-coder-35b` (MTP, vision via CPU projector, 131K, UD-Q3_K_XL, N=35, ub2048, ttl 0 — **manual fallback** since 2026-10-19), `gemma-4-26b-a4b` (MTP, vision + mmproj, 131K, N=27, on-demand), `gemma-4-e4b` (MTP, vision, 128K, qat, q8_0 KV, on-demand fallback) — **not in the `laptop` profile since 2026-10-20; start with `--profile nvidia_llama_cpp`** |
 | `llama-swap-intel.yaml` | `llama_swap_intel` | Arc Pro iGPU (laptop) | 8082 | `embeddinggemma-2` (embeddings only), `gemma-4-e2b` (Q4_K_M, 32K, f16 KV, `--reasoning off`, mmproj, ttl 0, resident in the `igpu` group) — **live again since 2026-10-22**, see [The tiny tier](#the-tiny-tier-arc-igpu) |
 | `ai/Strata` (submodule) | `strata` | 5070 Ti 16GB (desktop) — `server_home` | 8080 | `qwen3.8-flash-next` (**Swift 1.5 IQ2_XS, Strata**, 512K, `k8v4` KV, vision on CPU, arena pinned 40 of 96GB RAM) |
-| `ghcr.io/niko1221/strata:0.2.21-rocm-gfx110x` (upstream, engine 0.1.67) | `strata` (compose service key `strata_hip`) | 7900 XTX 24GB (desktop) — `server_work`, HIP gfx1100, 20GB VRAM cap | 8080 | the same `qwen3.8-flash-next` weights/config (Swift 1.5 IQ2_XS), own data dir `/var/mnt/data/llama/strata-hip`; `whisper_nvda` (CUDA) runs on the 5070 Ti beside it |
+| `ghcr.io/niko1221/strata:0.2.21-rocm-gfx110x` (upstream, engine 0.1.67) | `strata` (compose service key `strata_hip`) | 7900 XTX 24GB (desktop) — `server_work`, HIP gfx1100, 20GB VRAM cap | 8080 | the same `qwen3.8-flash-next` weights/config (Swift 1.5 IQ3_S), own data dir `/var/mnt/data/llama/strata-hip`; `whisper_nvda` (CUDA) runs on the 5070 Ti beside it |
 | `ai/PolyStrata` (submodule) + `polystrata.Dockerfile` | `strata` (compose service key `strata_laptop`) | RTX 5070 8GB (laptop) | 8080 | `tiel-coder-35b` (**strata-poly**, tiel family, arch `qwen35moe`, 131K, vision on CPU, ~21GB RAM working set, no arena pin) |
 
 ## Strata on the desktop — promoted 2026-10-17, Swift 1.5 weights 2026-10-18
@@ -291,10 +291,10 @@ Two things the dry rollout never proved, found on the first real start:
   `usable: false` and exits 3 before setup. The variable reports
   `backend_source: environment` and is read as the top-priority override — the removal in
   `0da2bd1` ("unused by the 0.2.x image") was wrong.
-- **The served model id is `swift-1.5-iq2_xs`**, derived from family name + size; there is no
+- **The served model id is `swift-1.5-iq3_s`**, derived from family name + size; there is no
   rename flag. Strata rejects `qwen3.8-flash-next` with `model_not_found` and accepts only the
   loaded id or a generic (`local-model`). `litellm-config.desktop.yaml` therefore keeps
-  `model_name: qwen3.8-flash-next` for clients but sends `model: openai/swift-1.5-iq2_xs`;
+  `model_name: qwen3.8-flash-next` for clients but sends `model: openai/swift-1.5-iq3_s`;
   the same id applies to `server_home` (same family/size), so one config serves both profiles.
 - **Two compose settings are silently dropped.** `ipc: host` is not implemented by
   podman-compose 1.6.0 at all (container comes up `IpcMode=shareable` in `pod_ai`; `shm_size`

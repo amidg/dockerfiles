@@ -92,13 +92,13 @@ services:
     stop_grace_period: 90s
     environment:
       - no_proxy=localhost,127.0.0.1
-      - MODEL=IQ2_XS
+      - MODEL=IQ3_S
       - FAMILY=swift
       - CONTEXT=524288
       - VISION=cpu
       - KV=k8v4
       - GGUF_DIR=/models
-      - STRATA_ARENA_PIN_GIB=40
+      - STRATA_ARENA_PIN_GIB=48
       - STRATA_ALLOWED_HOSTS=strata
       - API_KEY=sk-strata-hMg-yYcSKJUPs3rODHaNwHfbBXNwpzZt
       - STRATA_SET=conversation-cache-mib=0
@@ -126,7 +126,7 @@ services:
     stop_grace_period: 2m
     environment:
       - no_proxy=localhost,127.0.0.1
-      - MODEL=IQ2_XS
+      - MODEL=IQ3_S
       - FAMILY=swift
       - CONTEXT=524288
       - VISION=cpu
@@ -134,7 +134,7 @@ services:
       - GGUF_DIR=/models
       - GPU=0
       - STRATA_ENGINE_BACKEND=hip
-      - STRATA_ARENA_PIN_GIB=30
+      - STRATA_ARENA_PIN_GIB=48
       - STRATA_ADAPT_OVERLAP=1
       - STRATA_ADAPT_LAG=1
       - STRATA_ADAPT_NOWAIT=0

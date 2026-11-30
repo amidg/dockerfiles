@@ -168,9 +168,9 @@ for the installed hipBLASLt simply means plain hipBLAS, with the reason in the l
 
 | step | env | arena | cost |
 |---|---|---|---|
-| **default** | `MODEL=IQ2_XS FAMILY=swift STRATA_ARENA_PIN_GIB=40` | ~35.5 GiB | — |
-| worst case | `MODEL=IQ3_XXS FAMILY=swift STRATA_ARENA_PIN_GIB=44` | ~42.9 GiB | ~15% slower decode, KLD 0.341 → 0.240 |
-| out of scope | `IQ3_S` (50.3), Unsloth `UD-Q4_K_XL` (77), `NVFP4` (68) | — | exceeds the 48GB worst case |
+| **default** | `MODEL=IQ3_S FAMILY=swift STRATA_ARENA_PIN_GIB=48` | ~46.8 GiB | — |
+| fallback | `MODEL=IQ3_XXS FAMILY=swift STRATA_ARENA_PIN_GIB=44` | ~42.9 GiB | KLD 0.240 (vs IQ3_S 0.145), ~15% faster decode |
+| out of scope | Unsloth `UD-IQ4_XS` (65.4 GiB experts), `NVFP4` (68 GiB) | — | exceeds the 48 GiB worst case |
 
 **Never raise the pin past 48GB**, and the base-model rollback is `FAMILY=qwen` plus the
 base mmproj (same `MODEL=IQ2_XS`).

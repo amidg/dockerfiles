@@ -19,7 +19,7 @@ model_list:
 
   - model_name: qwen3.8-flash-next
     litellm_params:
-      model: openai/swift-1.5-iq2_xs
+      model: openai/swift-1.5-iq3_s
       api_base: http://strata:8080/v1
       api_key: os.environ/STRATA_API_KEY
       allowed_openai_params: ["reasoning_effort"]

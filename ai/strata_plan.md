@@ -1,4 +1,8 @@
-# Plan: desktop Strata — Swift 1.5 (Qwen3.8-Flash-Next IQ2_XS) refresh
+# Plan: desktop Strata — Swift 1.5 (Qwen3.8-Flash-Next IQ2_XS) refresh — SUPERSEDED 2026-11-30
+
+> Superseded by the IQ3_S rollout (commit switching MODEL=IQ3_S, pin 48). Kept for the
+> measurement history and the download/runbook details; the weights checklist and config tag
+> below refer to IQ2_XS and are no longer the active default.
 
 **Status of the base migration:** implemented and committed — `96d89db` (desktop
 llama.cpp → Strata, submodule `ai/Strata` @ v0.1.45, compose service, desktop LiteLLM
