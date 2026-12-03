@@ -35,7 +35,7 @@ Each advertises only what its device can run.
 | `llama-swap-intel.yaml` | `llama_swap_intel` | Arc Pro iGPU (laptop) | 8082 | `embeddinggemma-2` (embeddings only), `gemma-4-e2b` (Q4_K_M, 32K, f16 KV, `--reasoning off`, mmproj, ttl 0, resident in the `igpu` group) — **live again since 2026-10-22**, see [The tiny tier](#the-tiny-tier-arc-igpu) |
 | `ai/Strata` (submodule) | `strata` | 5070 Ti 16GB (desktop) — `server_home` | 8080 | `qwen3.8-flash-next` (**Swift 1.5 IQ2_XS, Strata**, 512K, `k8v4` KV, vision on CPU, arena pinned 40 of 96GB RAM) |
 | `ghcr.io/niko1221/strata:0.2.21-rocm-gfx110x` (upstream, engine 0.1.67) | `strata` (compose service key `strata_hip`) | 7900 XTX 24GB (desktop) — `server_work`, HIP gfx1100, 20GB VRAM cap | 8080 | the same `qwen3.8-flash-next` weights/config (Swift 1.5 IQ3_S), own data dir `/var/mnt/data/llama/strata-hip`; `whisper_nvda` (CUDA) runs on the 5070 Ti beside it |
-| `ai/PolyStrata` (submodule) + `polystrata.Dockerfile` | `strata` (compose service key `strata_laptop`) | RTX 5070 8GB (laptop) | 8080 | `tiel-coder-35b` (**strata-poly**, tiel family, arch `qwen35moe`, 131K, vision on CPU, ~21GB RAM working set, no arena pin) |
+| `ai/PolyStrata` (submodule) + `tools/docker` | `strata` (compose service key `strata_laptop`) | RTX 5070 8GB (laptop) | 8080 | Cyber-Tiel-Coder-35B-A3B **MTP-UD-IQ4_XS** (**strata-poly**, tiel family, arch `qwen35moe`, 262K native, vision on CPU, MTP inside the GGUF) |
 
 ## Strata on the desktop — promoted 2026-10-17, Swift 1.5 weights 2026-10-18
 
@@ -644,16 +644,53 @@ CPU-resident* and mmap indirection sat on the expert-gather path. No expert is C
 here, so that rationale no longer applies and plain mmap may cost nothing while making
 llama-swap's cold loads cheaper. Untested — do not assume either way.
 
-## Strata-poly on the laptop — Tiel Coder 35B-A3B (added 2026-10-19, rolled out 2026-10-19)
+## Strata-poly on the laptop — Inkling 2 Mini (Tiel retired 2026-11-30)
 
-The laptop gained a second engine: the **`strata_laptop`** compose service running the
-container **`strata`** (submodule `ai/PolyStrata`, pinned to **`v0.1.45-poly.1`** =
-`d0cd84dc`; image `localhost/strata-poly:0.1.45-poly.1`), running `FAMILY=tiel
-MODEL=UD-Q3_K_XL CONTEXT=131072 VISION=cpu GGUF_DIR=/models` on the RTX 5070 8GB.
-LiteLLM's `tiel-coder-35b` entry pointed at `http://strata:8080/v1`; **the gateway entry was
-removed 2026-10-26** — the model is deprecated on the laptop until further notice, and the
-engine is reachable directly on `:8080`. The full plan and the user's rollout runbook are
-`ai/plans/strata-laptop-tiel.md`.
+The laptop's `strata_laptop` compose service runs the container **`strata`** (submodule
+`ai/PolyStrata`, pinned to **`v0.2.20-poly.7`** = `0d73bb29`; image
+`localhost/strata-poly:0.2.20-poly.7`), now serving **Inkling 2 Mini UD-Q4_K_XL** with
+`FAMILY=inkling MODEL=UD-Q4_K_XL CONTEXT=524288 VISION=cpu GGUF_DIR=/models/inkling
+DRAFTING=auto PARALLEL=1` on the RTX 5070 8GB. The engine is reachable directly on `:8080`;
+LiteLLM's old `tiel-coder-35b` entry was removed 2026-10-26. The Tiel-era plan/runbook is
+`ai/plans/strata-laptop-tiel.md` (historical).
+
+**v0.2.20 layout and image build (2026-11-30).** PolyStrata's source moved: `setup.py` is
+`terminal/setup.py`, the engine source is `engine/`, and the container is "Terminal + an
+engine component package" built by `tools/docker/Dockerfile` + `tools/docker/build.sh`. The
+old `ai/polystrata.Dockerfile` (root `setup.py`, `engine-poly/`) no longer applies and is
+unused. There is no published PolyStrata container image; `strata-poly` is not in the
+published `ghcr.io/niko1221/strata` images. The laptop image is built locally, without
+compiling:
+  1. release asset `strata-poly-linux-x64-cuda13-64b69cab7e073972.tar.gz` (v0.2.20-poly.7,
+     engine 0.1.66, archs 75/80/86/89/120) → `package_engine.py` (needs the CUDA 13
+     `libcudart/libcublas/libcublasLt` added to the src; the release does not ship them) →
+     engine component `0.1.66-linux-x86_64-cuda-cuda13`;
+  2. `tools/docker/build.sh --ctx-only` assembles the context (Terminal sources + engine);
+  3. `podman build` with `tools/docker/Dockerfile` → `localhost/strata-poly:0.2.20-poly.7`.
+The Terminal is 0.2.20 (build 0.1.66); `strata --version` confirms it.
+
+**CyberTiel MTP-UD-IQ4_XS wiring (2026-11-30, not yet tested).** The laptop's weights are
+`Cyber-Tiel-Coder-35B-A3B-MTP-UD-IQ4_XS.gguf` (18.12 GB, from
+`peculiar-ragdoll/Cyber-Tiel-Coder-35B-A3B-GGUF-MTP`) — the MTP-embedded variant of the
+same abliterated Ornith 1.5 (`qwen35moe`, 40 blocks: 30 SSM/DeltaNet, 10 full attention,
+256 experts / 8 active, native context 262,144). The draft block is **inside** the file,
+so PolyStrata's tiel path (`"draft": "own"`) uses it and the service sets
+`DRAFTING=auto`. The old non-MTP `Cyber-Tiel-Coder-35B-A3B-UD-IQ4_XS.gguf`, the separate
+`mtp-Cyber-Tiel-Coder-35B-A3B.gguf`, and the duplicate `cybertiel-35b-mmproj-bf16.gguf`
+were deleted; so were the old Tiel `Tiel-Coder-35B-A3B-MTP-UD-Q3_K_XL.gguf` and its
+`tiel-coder-35b-mmproj-BF16.gguf` hardlink (the canonical `mmproj-BF16.gguf` remains,
+and `mmproj-F16.gguf` stays for the gemma entries).
+  - `Tiel-Coder-35B-A3B-MTP-UD-Q4_K_XL.gguf` is a **symlink** to the MTP-embedded file;
+    the borrowed UD-Q4_K_XL slot gives `gguf_dir_shards` the published name to find, and
+    `verify_poly_own` accepts it as an own qwen35moe GGUF (the size differs from the
+    pinned UD-Q4_K_XL, so setup's RAM/VRAM estimates are the pinned file's — 27 GB RAM /
+    20 GB arena beside an 8 GB card).
+  - `mmproj-BF16.gguf` (902,822,016 B, sha `d9ce3102…`) is the tiel projector. `VISION=cpu`.
+  - `llama-swap-nvidia.yaml`'s `tiel-coder-35b` entry was repointed to the same file and
+    `mmproj-BF16.gguf`; it runs `--spec-type draft-mtp`, which the embedded block supports.
+  - Context: 262,144 is native. 500K is **not** native — it needs YaRN (setup's
+    `--context >262144` picks yarn and derives the factor); treat the 500K tier as
+    experimental and measure it, do not assume it.
 
 **The name is the desktop's name on purpose.** The desktop's resident container is also
 `strata`, and the data dir on both machines is `/var/mnt/data/llama/strata` — same name,
@@ -671,21 +708,10 @@ the two engines share nothing at runtime: different repos, different binaries, d
 configs. **Do not copy env settings between the two `strata` containers** — the two images
 take different variables, and the same name means nothing to the other image.
 
-**The upstream Dockerfile gap.** PolyStrata's own `Dockerfile` builds only the Qwen
-`strata` engine and `strata-vision`; its header scopes the container to Qwen3.8, and
-`docker-entrypoint.sh` accepts `FAMILY=tiel` while assuming the engine is already in the
-image. `ai/polystrata.Dockerfile` adds the missing build, reusing setup.py's own helpers
-with setup.py's exact definitions (`build_engine_poly`):
-`cmake_build(ROOT, "build-poly", "strata-poly", -DSTRATA_ENABLE_CUDA=ON
--DSTRATA_BUILD_TESTS=OFF -DCMAKE_CUDA_ARCHITECTURES=120 -DCMAKE_CUDA_COMPILER=<nvcc>
--DSTRATA_GGML_DIR=<llama>)`, the encoder with `-DLLAMA_DIR=<vision llama.cpp>
--DSTRATA_VISION_CUDA=OFF`, then `engine-poly/{strata-poly, strata-vision, BUILD.json}`.
-The `BUILD.json` fields are the ones `build_engine_poly` stamps (`source: local`,
-`toolkit: 13`, `archs: [120]`, matching `src`/`vision_src`, `vision: cpu`), so
-`get_poly_prebuilt` and `build_engine_poly` find the engine current on first start and
-skip the compile. The Qwen `strata` engine is deliberately **not** built — tiel never
-calls it, and skipping it halves the build. **This is adapted, not upstream-documented:**
-expect a debugging session on the first real image build.
+**The old Dockerfile gap (historical, pre-0.2.20).** Before v0.2.20, PolyStrata's own
+`Dockerfile` built only the Qwen `strata` engine; `ai/polystrata.Dockerfile` added the
+missing `strata-poly` build. v0.2.20 replaced that with the Terminal + engine-component
+layout described above; `ai/polystrata.Dockerfile` is unused and kept only for history.
 
 **The name deliberately does not match the engine's registry name.** `tiel-coder-35b`
 names the **strata-poly** weights now, exactly as `qwen3.8-flash-next` names Swift
@@ -696,9 +722,10 @@ before"*), which is why the LiteLLM `model:` field stays `openai/tiel-coder-35b`
 client pin changes. Do not rename the gateway, and do not treat the advertised id as a
 rename prompt.
 
-**The separate MTP head file is not used by poly.** Tiel's draft block ships **inside**
-the GGUF (`"draft": "own"` in setup's family table). The downloaded head stays on disk
-for the llama.cpp fallback entry only. Do not wire it into the poly config.
+**The draft block ships inside the GGUF.** Tiel/Ornith's draft block is inside the main
+file (`"draft": "own"` in setup's family table). The MTP-embedded CyberTiel
+(`...-MTP-UD-IQ4_XS.gguf`) is the file poly runs; the separate `mtp-*.gguf` head was
+deleted 2026-11-30. Do not add a separate `--draft-model` for this model.
 
 **Memory contract: ~21 GB working set, no arena pin.** setup.py's own family entry for
 UD-Q3_K_XL says `ram_gb: 21`, `vram_beside_gb: 4.7` on an 8GB card, and the reference
@@ -861,7 +888,7 @@ Aliases are gone. Agents, Hermes, and opencode now reference models directly:
 | `glm-5.3-flash` | **OpenCode Go** (`https://opencode.ai/inference/go/v1`), 1M/131K declared in full | cloud fallback for `qwen3.8-flash-next` on both machines; see [OpenCode Go entries](#opencode-go-entries--cloud-fallbacks-2026-10-22) |
 | `deepseek-v4.1-flash` | **OpenCode Go**, 1M/384K declared in full | second hop for `qwen3.8-flash-next` on both machines |
 | `beam-free` | **OpenCode Go**, free, text-only, 1048576/131072 | added 2026-11-24 as `gemma-4-e2b`'s fallback and the `auxiliary.web_extract` target, replacing `mimo-v2.6-flash` (TokenDyno Go: 159 t/s + 0.66s TTFT vs mimo's 90 t/s + 1.7s); free model outside the Go allowance |
-| `hy4-flash-free` | **OpenCode Go**, free, open weights, 1048576/65536, 0-day retention | `inext` `vision` primary (2026-11-24), fallback `→ deepseek-v4.1-flash → gemma-4-e2b`; see [OpenCode Go entries](#opencode-go-entries--cloud-fallbacks-2026-10-22) |
+| `hy4-flash` | **OpenCode Go**, open weights, 1048576/65536, 0-day retention | `inext` `vision` primary (2026-11-24), fallback `→ deepseek-v4.1-flash → gemma-4-e2b`; see [OpenCode Go entries](#opencode-go-entries--cloud-fallbacks-2026-10-22) |
 
 - **The desktop name changed 2026-10-17: `server-qwen3.8-27b` → `qwen3.8-flash-next`.**
   The old dotted name and `server-qwen3.6-35b` are gone from the desktop; the laptop config
@@ -3045,3 +3072,10 @@ nvidia-smi --query-gpu=memory.used,memory.total --format=csv
 free -h                                          # iGPU "VRAM" is host RAM
 curl -s -X POST 127.0.0.1:8081/api/models/unload  # free the GPU between runs
 ```
+
+### `server_work` conversation cache — candidate, not yet measured (2026-12-03)
+
+- Engine options belong in `STRATA_SET` on `strata_hip`, not in `user_args`: `strata launch --set KEY=VALUE` becomes an engine flag (`conversation-spill-persist=on` becomes the bare `--conversation-spill-persist`), so Strata keeps generating `args` in the run config. Current candidate: `conversation-cache-mib=12288 conversation-spill-persist=on conversation-spill-mib=32768 conversation-cache-slots=2 conversation-cache-min-tokens=10000`. This intends one parked 500K snapshot in RAM (budget ~12 GiB) and older parked snapshots on the persistent SSD tier under `<data>/conversation-spill`; the active conversation's KV is untouched.
+- `env_to_user` is a **server** key with no `--set`/env equivalent (server.py reads `cfg["env_to_user"]`). `ai/strata-hip/strata-swift-iq3_s.json` is therefore the tracked copy of the live config with only that key added; copy it by hand over `/var/mnt/data/llama/strata-hip/install/strata-swift-iq3_s.json`. Everything else in that file stays setup-generated and host-owned.
+- 12288 MiB is an estimate, not a measurement: a 500K snapshot at k8v4 is roughly 6-9.3 GiB. Read `parked ... snapshot_bytes=N` from the engine log and set the budget to N + ~2 GiB before promoting. Verify with `/metrics` → `conversation_cache` and `usage.prompt_tokens_details.cached_tokens` on a second visit.
+
