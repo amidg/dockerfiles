@@ -19,6 +19,19 @@ explains; it gets copied, contradicted, and never re-measured. If a setting need
 justifying, justify it here with the measurement that produced it. If you change a tuned
 value, update the table here in the same commit.
 
+## Hermes and OpenCode Go (2026-12-03)
+
+Hermes now reaches OpenCode Go through its built-in `opencode-go` provider. LiteLLM keeps
+the local models plus `hy4-flash` and `deepseek-v4.1-flash` only for graphify and for the
+qwen/gemma failover. The default profile stays on `qwen3.8-flash-next` via LiteLLM;
+`web_extract` and delegation use the built-in. Router fallbacks: qwen -> hy4, gemma -> hy4,
+hy4 -> deepseek. `glm-5.3-flash` was removed. Graphify watches use `hy4-flash` via LiteLLM.
+
+`~/.hermes` has one tracked `config.yaml` (no per-machine symlink); `config.laptop.yaml`
+and `config.desktop.yaml` are gone, and `task deploy` no longer links a config. Secrets are
+in `~/.hermes/secrets.env`; `.env` and `profiles/inext/.env` are symlinks to it, and
+`ai/litellm.env` is an untracked symlink in the public repo.
+
 ## Architecture
 
 Two machines. The laptop's `laptop` profile runs the Arc iGPU llama-swap, LiteLLM and **one
@@ -31,11 +44,11 @@ Each advertises only what its device can run.
 
 | config | container | device | port | models |
 |---|---|---|---|---|
-| `llama-swap-nvidia.yaml` | `llama_swap_nvidia` | RTX 5070 8GB (laptop) | 8081 | `tiel-coder-35b` (MTP, vision via CPU projector, 131K, UD-Q3_K_XL, N=35, ub2048, ttl 0 — **manual fallback** since 2026-10-19), `gemma-4-26b-a4b` (MTP, vision + mmproj, 131K, N=27, on-demand), `gemma-4-e4b` (MTP, vision, 128K, qat, q8_0 KV, on-demand fallback) — **not in the `laptop` profile since 2026-10-20; start with `--profile nvidia_llama_cpp`** |
+| `llama-swap-nvidia.yaml` | `llama_swap_nvidia` | RTX 5070 8GB (laptop) | 8081 | `gemma-4-26b-a4b` (MTP, vision + mmproj, 131K, N=27, on-demand), `gemma-4-e4b` (MTP, vision, 128K, qat, q8_0 KV, on-demand fallback) — **not in the `laptop` profile since 2026-10-20; start with `--profile nvidia_llama_cpp`**; `tiel-coder-35b` removed 2026-12-03 |
 | `llama-swap-intel.yaml` | `llama_swap_intel` | Arc Pro iGPU (laptop) | 8082 | `embeddinggemma-2` (embeddings only), `gemma-4-e2b` (Q4_K_M, 32K, f16 KV, `--reasoning off`, mmproj, ttl 0, resident in the `igpu` group) — **live again since 2026-10-22**, see [The tiny tier](#the-tiny-tier-arc-igpu) |
 | `ai/Strata` (submodule) | `strata` | 5070 Ti 16GB (desktop) — `server_home` | 8080 | `qwen3.8-flash-next` (**Swift 1.5 IQ2_XS, Strata**, 512K, `k8v4` KV, vision on CPU, arena pinned 40 of 96GB RAM) |
 | `ghcr.io/niko1221/strata:0.2.21-rocm-gfx110x` (upstream, engine 0.1.67) | `strata` (compose service key `strata_hip`) | 7900 XTX 24GB (desktop) — `server_work`, HIP gfx1100, 20GB VRAM cap | 8080 | the same `qwen3.8-flash-next` weights/config (Swift 1.5 IQ3_S), own data dir `/var/mnt/data/llama/strata-hip`; `whisper_nvda` (CUDA) runs on the 5070 Ti beside it |
-| `ai/PolyStrata` (submodule) + `tools/docker` | `strata` (compose service key `strata_laptop`) | RTX 5070 8GB (laptop) | 8080 | Cyber-Tiel-Coder-35B-A3B **MTP-UD-IQ4_XS** (**strata-poly**, tiel family, arch `qwen35moe`, 262K native, vision on CPU, MTP inside the GGUF) |
+| `ai/PolyStrata` (submodule) + `tools/docker` | `strata` (compose service key `strata_laptop`) | RTX 5070 8GB (laptop) | 8080 | **Inkling 2 Mini** (`FAMILY=inkling`, UD-Q4_K_XL, 524288 ctx, vision on CPU, DSpark via `DRAFTING=auto`) — **Tiel retired 2026-11-30** |
 
 ## Strata on the desktop — promoted 2026-10-17, Swift 1.5 weights 2026-10-18
 
