@@ -8,6 +8,9 @@ First real run of the desktop Strata tier: the rollout from `ai/strata_plan.md` 
 the first-boot checks, a behaviour pass (startup, memory, gateway) and the first benchmark
 numbers for `qwen3.8-flash-next`.
 
+**Current state:** Open WebUI and the other retired stacks are no longer in any compose
+deployment; the B7 cleanup row below records the one-time removal at the time of this run.
+
 **Headline:** `qwen3.8-flash-next` serves a 125B-A6B MoE at **113.5 t/s deep decode** and
 **~2 040 t/s prefill** on a 16GB card, with tools 4/4, quality 4/4, a 50K-token needle, and
 working vision on real 1280px images — about **3× the laptop's main agent model** (deep

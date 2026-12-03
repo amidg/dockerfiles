@@ -1,4 +1,4 @@
-# Local LLM stack — llama.cpp + llama-swap (laptop) / Strata (desktop) + strata-poly (laptop) + LiteLLM
+# Local LLM stack — Strata (laptop + desktop) / llama-swap (manual) + LiteLLM
 
 Self-hosted inference for the Hermes agent across two machines. One OpenAI-compatible
 endpoint, stable model names, per-machine engine behind them.
@@ -13,8 +13,8 @@ export LLAMA_MODELS_DIR=/var/mnt/data/llama/models   # where the GGUFs live
 export STRATA_DATA_DIR=/var/mnt/data/llama/strata    # same path on both machines: the engine's /data
 # server_work keeps its own data dir: /var/mnt/data/llama/strata-hip (STRATA_WORK_DATA_DIR overrides)
 
-# laptop: strata-poly + Arc iGPU + LiteLLM (the RTX 5070 llama-swap is manual:
-# --profile nvidia_llama_cpp; it is no longer part of the laptop profile)
+# laptop: llama-swap on the RTX 5070 + Arc iGPU + LiteLLM (the dGPU tier is now part
+# of the laptop profile; --profile nvidia_llama_cpp still starts it alone)
 podman-compose -f ai/llama-cpp.yml --profile laptop up -d --build
 
 # desktop — one profile at a time; the script brings both stacks down first:
@@ -45,12 +45,19 @@ curl -s localhost:4000/health/liveliness
 |---|---|
 | `localhost:4000/v1` | LiteLLM gateway — **point agents here** |
 | `localhost:4000/ui` | admin (log in with `LITELLM_MASTER_KEY`) |
-| `localhost:8081` | laptop primary GPU (RTX 5070), direct to llama-swap — only with `--profile nvidia_llama_cpp` |
+| `localhost:8081` | laptop primary GPU (RTX 5070), direct to llama-swap — manual `--profile nvidia_llama_cpp` only |
 | `localhost:8082` | laptop secondary GPU (Arc iGPU), direct |
 | `localhost:8083` | whisper-pro ASR — STT (`whisper_igpu` on Arc iGPU, `whisper_nvda` on the laptop's RTX 5070, or `whisper_nvda` in `server_work` on the desktop's 5070 Ti; one profile at a time) |
-| `localhost:8080` | desktop Strata (5070 Ti in `server_home`, 7900 XTX in `server_work`) / laptop strata-poly (RTX 5070), direct — **no auth, LAN-reachable** |
+| `localhost:8080` | Strata: desktop (5070 Ti in `server_home`, 7900 XTX in `server_work`) or laptop (RTX 5070, `laptop` profile) — API key required |
 
 Secrets in `ai/litellm.env`, models in `$LLAMA_MODELS_DIR`.
+
+**Removed from all default deployments:** Open WebUI, n8n, ollama and the research stack.
+There is no Open WebUI compose service, volume or profile; `OPENAI_API_KEY` and
+`SERVER_API_KEY` are gone from `ai/litellm.env`. `LITELLM_MASTER_KEY` is the single
+gateway bearer token, and `STRATA_API_KEY` authenticates the local Strata services.
+Historical cleanup commands in `strata_plan.md` and the 2026-10-18 report are records,
+not current deployment steps.
 
 ## Desktop: Strata + Swift 1.5 (Qwen3.8-Flash-Next)
 
@@ -175,20 +182,22 @@ for the installed hipBLASLt simply means plain hipBLAS, with the reason in the l
 **Never raise the pin past 48GB**, and the base-model rollback is `FAMILY=qwen` plus the
 base mmproj (same `MODEL=IQ2_XS`).
 
-## Laptop: strata-poly + Tiel Coder 35B (`strata`)
+## Laptop: Strata on the RTX 5070 (default)
 
-The laptop's second inference engine: **strata-poly** (`ai/PolyStrata`, pinned to
-`v0.1.45-poly.1`), PolyStrata's engine for models that read their GGUF in place with a
-VRAM expert cache. It runs **Tiel Coder 35B-A3B UD-Q3_K_XL** — the same GGUF and projector
-the llama.cpp entry uses — as a resident container named **`strata`**, and the gateway name
-`tiel-coder-35b` used to route to it — **the model is deprecated on the laptop since
-2026-10-26 and its LiteLLM entry was removed**; the engine still serves `:8080` directly. **Since 2026-10-20 the `laptop` profile starts strata-poly +
-the Arc iGPU + LiteLLM only**: the RTX 5070 llama-swap (tiel fallback, gemma) is manual
-(`--profile nvidia_llama_cpp`), and the gemma entries were removed from
-`litellm-config.laptop.yaml` for now. **The desktop's container is `strata` too** — the same name,
-the same data path, on a different machine and a **different engine** (Niko1221/Strata,
-which serves `qwen4exp` only); the two never meet, and the laptop's compose **service key**
-is `strata_laptop` because one compose file cannot hold two services of the same name.
+The laptop's default dGPU instance is now upstream Strata
+(`ghcr.io/niko1221/strata:latest-cuda13`, container `strata`, port 8080) with
+`FAMILY=inkling-2-mini`, `MODEL=GSQ-RCO-IQ3_S` and `MODEL_PATH=/models/inkling`.
+It serves the ISTA GSQ-RCO IQ3_S GGUF already on the box. The Strata Vision shard
+(`Inkling-2-Mini-Vision-v2.strata`) and DFlash 2 sidecar (`dflash2.safetensors`) are
+staged beside it, so `VISION=cpu` and `DRAFTING=auto` are on. The
+gateway name stays `inkling-2-mini-iq3_s` and routes to
+`http://strata:8080/v1` as `inkling-2-mini-gsq-rco-iq3_s`.
+
+`nvidia_llama_swap` with the `inkling-2-mini-iq3_s` llama.cpp entry is still
+available under the manual `--profile nvidia_llama_cpp`; it is not part of the
+default `laptop` profile because both engines want the same 8 GB card. The
+former `strata_laptop` PolyStrata service was removed and the `ai/PolyStrata`
+submodule remains in git only as history. No inference test has been run.
 
 | | |
 |---|---|

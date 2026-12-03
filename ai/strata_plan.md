@@ -3,6 +3,9 @@
 > Superseded by the IQ3_S rollout (commit switching MODEL=IQ3_S, pin 48). Kept for the
 > measurement history and the download/runbook details; the weights checklist and config tag
 > below refer to IQ2_XS and are no longer the active default.
+>
+> Open WebUI, n8n, ollama and the research stack are removed from every current compose
+> profile; the B7 cleanup commands below are historical, not deployment instructions.
 
 **Status of the base migration:** implemented and committed — `96d89db` (desktop
 llama.cpp → Strata, submodule `ai/Strata` @ v0.1.45, compose service, desktop LiteLLM

@@ -147,11 +147,11 @@ services:
 
   strata_laptop:
     profiles:
-      - laptop_strata
+      - laptop
     extends:
       file: ../base.yml
       service: base_nvidia
-    image: localhost/strata-poly:0.2.20-poly.7
+    image: ghcr.io/niko1221/strata:latest-cuda13
     container_name: strata
     restart: unless-stopped
     networks:
@@ -166,14 +166,15 @@ services:
     stop_grace_period: 2m
     environment:
       - no_proxy=localhost,127.0.0.1
-      - FAMILY=inkling
-      - MODEL=UD-Q4_K_XL
+      - MODEL=GSQ-RCO-IQ3_S
+      - FAMILY=inkling-2-mini
+      - MODEL_PATH=/models/inkling
       - CONTEXT=524288
       - VISION=cpu
-      - GGUF_DIR=/models/inkling
       - DRAFTING=auto
       - PARALLEL=1
       - STRATA_ALLOWED_HOSTS=strata
+      - API_KEY=sk-strata-hMg-yYcSKJUPs3rODHaNwHfbBXNwpzZt
 
   base_litellm: &base_litellm
     profiles:
