@@ -29,8 +29,11 @@ hy4 -> deepseek. `glm-5.3-flash` was removed. Graphify watches use `hy4-flash` v
 
 `~/.hermes` has one tracked `config.yaml` (no per-machine symlink); `config.laptop.yaml`
 and `config.desktop.yaml` are gone, and `task deploy` no longer links a config. Secrets are
-in `~/.hermes/secrets.env`; `.env` and `profiles/inext/.env` are symlinks to it, and
-`ai/litellm.env` is an untracked symlink in the public repo.
+in `~/.hermes/secrets.env` (still VC'ed in the private Hermes repo); `.env` and
+`profiles/inext/.env` are symlinks to it. `ai/litellm.env` is now a physical 0600 file in the
+public repo, explicitly gitignored, holding only the gateway's keys. Hermes reads
+`LITELLM_MASTER_KEY` directly; the `HERMES_CUSTOM_LOCALHOST_4000_API_KEY` alias is gone from
+configs and secrets.env. The two files share the master key by manual sync — change both.
 
 **LiteLLM and Postgres credentials live in `ai/litellm.env` only (2026-12-04).** It now carries
 `DATABASE_URL` with the real `POSTGRES_PASSWORD`, and both `postgres` and `base_litellm` in

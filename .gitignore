@@ -4,6 +4,7 @@
 
 # keys
 *.env
+ai/litellm.env
 
 # tools
 .opencode
