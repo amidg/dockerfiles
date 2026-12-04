@@ -74,7 +74,7 @@ Each advertises only what its device can run.
 | config | container | device | port | models |
 |---|---|---|---|---|
 | `llama-swap-nvidia.yaml` | `llama_swap_nvidia` | RTX 5070 8GB (laptop) | 8081 | `gemma-4-26b-a4b` (MTP, vision + mmproj, 131K, N=27, on-demand), `gemma-4-e4b` (MTP, vision, 128K, qat, q8_0 KV, on-demand fallback) — **not in the `laptop` profile since 2026-10-20; start with `--profile nvidia_llama_cpp`**; `tiel-coder-35b` removed 2026-12-03 |
-| `llama-swap-intel.yaml` | `llama_swap_intel` | Arc Pro iGPU (laptop) | 8082 | `embeddinggemma-2` (embeddings only), `gemma-4-e2b` (Q4_K_M, 32K, f16 KV, `--reasoning off`, mmproj, ttl 0, resident in the `igpu` group) — **live again since 2026-10-22**, see [The tiny tier](#the-tiny-tier-arc-igpu) |
+| `llama-swap-intel.yaml` | `llama_swap_intel` | Arc Pro iGPU (laptop) | 8082 | `embeddinggemma-2` (embeddings only, preloaded and resident), `gemma-4-e2b` (Q4_K_M, 32K, f16 KV, `--reasoning off`, mmproj, `ttl: 600`, on-request in `igpu_ondemand`) — **unwired from Hermes 2026-12-04**, see [The tiny tier](#the-tiny-tier-arc-igpu) |
 | `ai/Strata` (submodule) | `strata` | 5070 Ti 16GB (desktop) — `server_home` | 8080 | `qwen3.8-flash-next` (**Swift 1.5 IQ2_XS, Strata**, 512K, `k8v4` KV, vision on CPU, arena pinned 40 of 96GB RAM) |
 | `ghcr.io/niko1221/strata:0.2.21-rocm-gfx110x` (upstream, engine 0.1.67) | `strata` (compose service key `strata_hip`) | 7900 XTX 24GB (desktop) — `server_work`, HIP gfx1100, 20GB VRAM cap | 8080 | the same `qwen3.8-flash-next` weights/config (Swift 1.5 IQ3_S), own data dir `/var/mnt/data/llama/strata-hip`; `whisper_cpp` (CPU) runs beside it |
 | `ghcr.io/niko1221/strata:latest-cuda13` (upstream image) | `strata` (compose service key `strata_laptop`) | RTX 5070 8GB (laptop) | 8080 | **Inkling 2 Mini** (ISTA GSQ-RCO IQ3_S, `FAMILY=inkling-2-mini MODEL=GSQ-RCO-IQ3_S MODEL_PATH=/models/inkling`, 524288 ctx, vision on CPU, `DRAFTING=auto`) — **PolyStrata removed 2026-12-03; Tiel retired 2026-11-30** |
@@ -936,7 +936,7 @@ Aliases are gone. Agents, Hermes, and opencode now reference models directly:
 | ~~`qwen3.6-35b`~~ (Q3_K_XL) | *deleted 2026-10-19 — lost the 2026-10-18 A/B on agentic task time and image OCR* | — |
 | ~~`lfm2.5-24b`~~ | *retired 2026-10-18 — replaced by `gemma-4-26b-a4b`; GGUF deleted* | — |
 | ~~`tiel-coder-35b`~~ | *retired 2026-10-18; GGUF deleted* | — |
-| `gemma-4-e2b` | laptop iGPU (Arc, 32K, Q4_K_M, f16 KV, `--reasoning off`, vision via mmproj) | **live since 2026-10-22** (the 2026-10-18 retirement was wrong — the config never lost its entry): `title_generation`, `tts_audio_tags`, `memory_query_rewrite`, `profile_describer` (vision moved to `hy4-flash-free` 2026-11-24 — gemma is now the **last hop of the vision chain**, verified 0.7 s OCR); LiteLLM fallback `→ beam-free` |
+| `gemma-4-e2b` | laptop iGPU (Arc, 32K, Q4_K_M, f16 KV, `--reasoning off`, vision via mmproj) | **on-request since 2026-12-04**: entry stays in llama-swap and LiteLLM, but no Hermes role points at it (all former aux roles moved to `hy4-flash`); `ttl: 600` unloads it after 10 min idle; LiteLLM fallback `→ hy4-flash` |
 | `embeddinggemma-2` | laptop iGPU (Arc, 8K ctx, embeddings only) | embeddings |
 | `glm-5.3-flash` | **OpenCode Go** (`https://opencode.ai/inference/go/v1`), 1M/131K declared in full | cloud fallback for `qwen3.8-flash-next` on both machines; see [OpenCode Go entries](#opencode-go-entries--cloud-fallbacks-2026-10-22) |
 | `deepseek-v4.1-flash` | **OpenCode Go**, 1M/384K declared in full | second hop for `qwen3.8-flash-next` on both machines |
@@ -1087,7 +1087,7 @@ the same session.** Ratios have been stable across every repetition.
 | RTX 5070 | *no-MTP control* **(arm removed)** | 410 t/s | 29.7 t/s (35.3 shallow) | ~6100 MiB |
 | RTX 5070 | `gemma-4-26b` *(retired; MTP, vision, 128K)* | 1267 t/s | 26.3 t/s (25.3 shallow) | ~7105 MiB |
 | RTX 5070 | `gemma-4-e4b` *(MTP, vision, 128K, qat, q8_0 KV)* | **3114 t/s** | **134.8 t/s** (143.5 shallow), acc 50%/66% | ~7432 MiB |
-| Arc iGPU | `gemma-4-e2b` **(live, iGPU group resident)** | 713 t/s | 14.4 t/s (17.4 shallow) | ~3.5 GB RAM |
+| Arc iGPU | `gemma-4-e2b` **(on request since 2026-12-04; `ttl: 600`)** | 713 t/s | 14.4 t/s (17.4 shallow) | ~3.5 GB RAM while loaded |
 | Arc iGPU | `embeddinggemma-2` | embeddings only | — | ~3.5 GB RAM |
 | CPU | whisper.cpp `large-v3-turbo` (ASR, not an LLM) | — | 18.5-20.6 s / 60 s clip, `-t 8` | host RAM |
 
@@ -2095,16 +2095,15 @@ and that is where the iGPU is weakest. A second tier is not an obvious win eithe
 
 ## The tiny tier (Arc iGPU)
 
-**Live again since 2026-10-22 — the 2026-10-18 retirement was a doc error.** `gemma-4-e2b`
-was never removed from `llama-swap-intel.yaml` (it sits in the `igpu` group, `swap: false`,
-resident alongside `embeddinggemma-2`), nor from `litellm-config.laptop.yaml`, and Hermes'
-`title_generation` has pointed at it throughout. It now runs **title generation, vision,
-tts_audio_tags, memory_query_rewrite, profile_describer** — work deliberately moved **off**
-the dGPU, which frees the co-residency rule for those roles (an iGPU-resident model never
-evicts the main model, and a cloud fallback never evicts anything). Its LiteLLM fallback is
-`beam-free` (since 2026-11-24, free); note the accepted edge: `beam-free` is text-only, so
-a *vision* request that fails over dies outright rather than degrading. Config as it runs today:
-Q4_K_M, 32K, f16 KV, `--reasoning off`, mmproj, `ttl: 0`.
+**Unwired from Hermes since 2026-12-04.** The model is still available on request through
+llama-swap and LiteLLM; no `auxiliary.*` role names it (all five former roles moved to
+`hy4-flash`). The llama-swap entry stays in `igpu_ondemand` (`swap: false`, `exclusive: false`)
+with `ttl: 600`: it loads on the first request and unloads after 10 min idle, while
+`embeddinggemma-2` is preloaded and resident in the `igpu` group. Verified after restart:
+`embeddinggemma-2` loaded, `gemma-4-e2b` unloaded; a gateway request loaded gemma and
+answered; manual unload restored the default. Config: Q4_K_M, 32K, f16 KV,
+`--reasoning off`, mmproj. The earlier vision/fallback roles are history: hy4-flash won
+the 2026-11-24 OCR decision and the Go chain is the fallback now.
 
 **`gemma-4-e2b` served background tasks** — Q4_K_M, 64K, `--ubatch-size
 2048`, **`f16` KV**, **no MTP**, `--reasoning off`. It is the only vision model on this tier
@@ -2277,10 +2276,10 @@ is no longer worth testing: it needs a second entry, and the request field does 
 
 ## Per-device notes
 
-**Intel iGPU (Arc)** — SYCL via the upstream-tracking `:intel` image. Runs **both**
-`embeddinggemma-2` and `gemma-4-e2b` resident (`groups:` with `swap: false`, ~3.5 GB each).
-The 2026-10-18 "embeddings only, e2b removed" note was wrong: the entry stayed in the config
-and in Hermes all along (see [The tiny tier](#the-tiny-tier-arc-igpu)).
+**Intel iGPU (Arc)** — SYCL via the upstream-tracking `:intel` image. `embeddinggemma-2` is
+preloaded at startup (`hooks.on_startup.preload`) and resident (`ttl: 0`). `gemma-4-e2b` is
+available on request only (`igpu_ondemand`, `ttl: 600`), ~3.5 GB each when loaded; no Hermes
+role points at it since 2026-12-04 (see [The tiny tier](#the-tiny-tier-arc-igpu)).
 
 - **Cold-start:** the `intel_sycl_cache` volume (`/root/.cache`) persists the SYCL/Level-Zero
   JIT kernel cache. Without it every recreate recompiles all kernels — measured **4m32s**
@@ -2499,7 +2498,7 @@ roles are on three models:
 | tier | tasks |
 |---|---|
 | **`qwen3.8-flash-next` (remote Strata, gateway default)** | `mcp`, `skills_hub`, `approval`*, `compression`, `kanban_decomposer`, `curator`, `monitor`, `triage_specifier`, `goal_judge` |
-| **`gemma-4-e2b` (laptop iGPU, resident, zero swap cost)** | `vision`, `title_generation`, `tts_audio_tags`, `memory_query_rewrite`, `profile_describer` |
+| **`hy4-flash` (OpenCode Go, cloud)** | `vision`, `title_generation`, `tts_audio_tags`, `memory_query_rewrite`, `profile_describer` (moved off `gemma-4-e2b` 2026-12-04; a cloud aux role evicts nothing) |
 | **`beam-free` (Go cloud, free)** | `web_extract` — browser snapshots > 15 000 chars; free Go model at 159 t/s (TokenDyno), and a cloud aux role evicts nothing |
 
 \*The `server-qwen3.8-27b` group moved here on 2026-10-18: those names had been pointing at
@@ -2518,11 +2517,12 @@ aux role at another dGPU model would evict the main agent and cost a full load o
 turn. **Cloud and remote roles break this rule by design**: since 2026-10-26 the default is
 `qwen3.8-flash-next` on the desktop's Strata, so the main and most aux roles touch no laptop
 GPU at all; a Go model never touches it either (`web_extract` on mimo evicts nothing), and
-an iGPU-resident model (e2b) never evicts the main model. The rule is a GPU rule, not a
-topology rule.
+an iGPU-resident model never evicts the main model, and a cloud aux role evicts nothing. The
+rule is a GPU rule, not a topology rule; e2b has been on request, not resident, since 2026-12-04.
 
-**Vision is on `gemma-4-e2b` since 2026-10-22** — the iGPU tier's own vision model, resident
-at 3.5 GB, so an image turn costs no dGPU swap. tiel reads images (projector matches,
+**Vision was on `gemma-4-e2b` from 2026-10-22 to 2026-12-04** — the iGPU tier's own vision
+model, then resident at 3.5 GB so an image turn cost no dGPU swap; that role is now
+`hy4-flash` (cloud), and e2b is on request only. tiel reads images (projector matches,
 1831 prompt tokens, `finish: stop`) but misreads the synthetic test word deterministically
 where qwen read it exactly; `gemma-4-26b-a4b` remains the better OCR model via its
 GPU-resident projector if a dGPU image turn is ever worth ~15 s. The accepted edge: an e2b
