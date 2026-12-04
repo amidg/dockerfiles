@@ -195,84 +195,58 @@ gateway name stays `inkling-2-mini-iq3_s` and routes to
 
 `nvidia_llama_swap` with the `inkling-2-mini-iq3_s` llama.cpp entry is still
 available under the manual `--profile nvidia_llama_cpp`; it is not part of the
-default `laptop` profile because both engines want the same 8 GB card. The
-former `strata_laptop` PolyStrata service was removed and the `ai/PolyStrata`
-submodule remains in git only as history. No inference test has been run.
+default `laptop` profile because both engines want the same 8 GB card.
+**PolyStrata was removed entirely 2026-12-03:** the `ai/PolyStrata` submodule and
+`ai/polystrata.Dockerfile` are deleted (git history retains them) — the laptop runs
+the published upstream image. No inference test has been run.
 
 | | |
 |---|---|
-| GPU | RTX 5070 Laptop 8GB (`CUDA_ARCHITECTURES=120`) |
-| RAM | ~21 GB expert working set of 62GB — no arena pin; the engine pins memory, so `ulimits.memlock: -1` is mandatory |
+| GPU | RTX 5070 Laptop 8GB — published image `ghcr.io/niko1221/strata:latest-cuda13`, no local build |
+| RAM | no arena pin; the engine pins memory, so `ulimits.memlock: -1` is mandatory |
 | SSD | `${STRATA_DATA_DIR:-/var/mnt/data/llama/strata}` → `/data:z` (tokenizer pack, expert profile, config) — the same path name as the desktop |
-| context | 131072 |
-| KV | setup.py's default (`int8`) |
-| vision | **cpu** — setup puts the encoder on the CPU below 16GB VRAM; seconds per image |
-| model name | `tiel-coder-35b` (LiteLLM → `http://strata:8080/v1`); the engine advertises `tiel-coder-35b-a3b-ud-q3_k_xl` and serves any requested name |
+| context | 524288 |
+| KV | setup's default |
+| vision | **cpu** (`VISION=cpu`) |
+| model name | `inkling-2-mini-iq3_s` (LiteLLM → `http://strata:8080/v1` as `inkling-2-mini-gsq-rco-iq3_s`) |
 
-Upstream's own image builds only the Qwen `strata` engine, so the in-repo
-`ai/polystrata.Dockerfile` adds the `strata-poly` + CPU-`strata-vision` builds using
-setup.py's own build helpers; the first start finds `engine-poly/BUILD.json` current and
-goes straight to loading the model.
+**Weights are already on disk — no download.** The ISTA GSQ-RCO IQ3_S shards, the
+`Inkling-2-Mini-Vision-v2.strata` shard and the `dflash2.safetensors` sidecar sit
+under `/models/inkling` (host `$LLAMA_MODELS_DIR/inkling`); `MODEL_PATH` points at
+that dir, so `FAMILY=inkling-2-mini` setup finds everything in place.
 
-**Weights are already on disk — no download.** `Tiel-Coder-35B-A3B-MTP-UD-Q3_K_XL.gguf`
-(17.2GB, pinned SHA-256 `46b8fbeb…`) and the projector (0.9GB). setup.py looks for the
-projector under **its original name**, `$LLAMA_MODELS_DIR/mmproj-BF16.gguf`; the llama.cpp
-entry mounts the same inode as `tiel-coder-35b-mmproj-BF16.gguf`. Link it once (0 bytes,
-after checking SHA-256 `d9ce3102…`):
-
-```bash
-ln /mnt/data/llama/models/tiel-coder-35b-mmproj-BF16.gguf /mnt/data/llama/models/mmproj-BF16.gguf
-```
-
-Without the link setup downloads its own 0.9GB copy. The separate MTP head file is **not**
-used by poly (its draft block ships inside the GGUF) — it exists for the llama.cpp fallback
-entry.
-
-**Free the card before the first start.** llama-swap's resident tiel holds ~7.3GB of the
-8GB, so stop it first (it also hands back ~18GB of RAM):
+**Free the card before the first start.** llama-swap's resident model holds ~7.3GB
+of the 8GB, so stop it first (it also hands back its RAM):
 
 ```bash
 cd ~/Projects/dockerfiles
 git pull --ff-only
-git submodule update --init --checkout ai/PolyStrata
 mkdir -p /var/mnt/data/llama/strata
 podman-compose -f ai/llama-cpp.yml --profile laptop stop nvidia_llama_swap
-podman-compose -f ai/llama-cpp.yml --profile laptop build strata_laptop   # compose takes the service key
 podman-compose -f ai/llama-cpp.yml --profile laptop up -d strata_laptop
 podman logs -f strata   # minutes of expected silence: tokenizer pack, config, model load
 ```
 
 A later blanket `--profile laptop up -d` also starts `nvidia_llama_swap`; keep it stopped
-(or unload poly first) — see co-residency below.
+(or free the card first) — see co-residency below.
 
 First-boot checks, in order: `curl -s 127.0.0.1:8080/health`; the log reports the RTX 5070
 (same podman CDI fallback as the desktop); `/v1/models` (informational — the LiteLLM entry
-keeps `tiel-coder-35b`); a completion from inside the LiteLLM container (a `403 ... not
-allowed` means `STRATA_ALLOWED_HOSTS` lost its entry); a **real 1280px image**; the gateway
-after ~30-60s; `free -h` ≈ 22GB in use with the model resident.
+pins `inkling-2-mini-gsq-rco-iq3_s`); a completion from inside the LiteLLM container (a
+`403 ... not allowed` means `STRATA_ALLOWED_HOSTS` lost its entry); a **real 1280px
+image**; the gateway after ~30-60s; `free -h` for the resident footprint.
 
-**Co-residency: unload strata-poly before any llama-swap load.** While strata-poly is
-resident it holds ~7-8GB of the card, so `gemma-4-26b-a4b`, `gemma-4-e4b`, and the
-llama.cpp `tiel-coder-35b` fallback all need `curl -s -X POST -H 'Content-Type: application/json' -d '{}' 127.0.0.1:8080/api/models/unload`
-first; llama-swap cannot call it. The reverse direction is the same: unload `:8081` before
-a request to `:8080`. The llama.cpp tiel entry stays wired as the manual fallback, reachable
-direct on `:8081/v1`.
+**Co-residency: free the card before any llama-swap load.** While `strata` is resident
+it holds ~7-8GB of the card, so `gemma-4-26b-a4b` / `gemma-4-e4b` loads on `:8081`
+need the card first: `podman-compose -f ai/llama-cpp.yml --profile laptop stop
+strata_laptop`. The retired strata-poly answered `POST :8080/api/models/unload`; the
+upstream image's support for that endpoint is **unverified** — treat stopping the
+container as the path until it is proven. The reverse direction is the same: unload
+`:8081` before a request to `:8080`.
 
-**Measured and promoted (2026-10-19), same-session A/B, `llmbench.py --tests all --rounds 3`:**
-
-| | strata-poly (`:8080`) | llama.cpp (`:8081`) |
-|---|---|---|
-| prefill (r1) | **1704 t/s** | 1638 t/s |
-| decode (shallow) | **59.7 t/s** | 26.7 t/s |
-| deep | **51.2 / 63.3 / 65.1** | 32.6 / 34.5 / 33.5 |
-| 50K longctx | 50,173 @ 1338 t/s (37.5 s) | 49,968 @ 1451 t/s (34.4 s) |
-| tools / quality / approval | 4/4 / 4/4 / PASS | 4/4 / 4/4 / PASS |
-| vision | yes (real 1280px: `PLATYPUSS`, 7.6 s) | yes (`PLAYYUUS`) |
-
-Deep decode is **~90% faster** (63-65 vs 33-34 t/s) at equal correctness; prefill is a tie
-and long-context ingest is ~8% slower. Absolute values drift 20-30% with thermals — compare
-within one session only (the incumbent's 2026-10-18 baseline was 40.1 deep; today's same-run
-number is 33.5). VRAM 7544 MiB at load, ~29GB system RAM, first boot ~30s.
+The Tiel-era A/B (2026-10-19: strata-poly deep decode ~90% faster than llama.cpp at
+equal correctness) is history with the model, not a current number; it lives in git
+history and `ai/plans/strata-laptop-tiel.md`.
 
 ## Whisper ASR (Intel iGPU + diarization)
 
@@ -582,8 +556,6 @@ is :4000 on both machines).
 | `litellm-config.laptop.yaml` | laptop gateway: local + remote model names |
 | `litellm-config.desktop.yaml` | desktop gateway: `qwen3.8-flash-next` → Strata only |
 | `Strata/` | git submodule — the desktop inference engine (pinned release tag) |
-| `PolyStrata/` | git submodule — the laptop's strata-poly engine (pinned release tag) |
-| `polystrata.Dockerfile` | the in-repo PolyStrata image: adds the `strata-poly` + CPU-encoder builds upstream's image lacks |
 | `litellm.env` | secrets (gitignored) |
 | `AGENTS.md` | **rules, rationale, learnings — read before editing any config** |
 

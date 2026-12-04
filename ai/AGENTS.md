@@ -48,7 +48,7 @@ Each advertises only what its device can run.
 | `llama-swap-intel.yaml` | `llama_swap_intel` | Arc Pro iGPU (laptop) | 8082 | `embeddinggemma-2` (embeddings only), `gemma-4-e2b` (Q4_K_M, 32K, f16 KV, `--reasoning off`, mmproj, ttl 0, resident in the `igpu` group) — **live again since 2026-10-22**, see [The tiny tier](#the-tiny-tier-arc-igpu) |
 | `ai/Strata` (submodule) | `strata` | 5070 Ti 16GB (desktop) — `server_home` | 8080 | `qwen3.8-flash-next` (**Swift 1.5 IQ2_XS, Strata**, 512K, `k8v4` KV, vision on CPU, arena pinned 40 of 96GB RAM) |
 | `ghcr.io/niko1221/strata:0.2.21-rocm-gfx110x` (upstream, engine 0.1.67) | `strata` (compose service key `strata_hip`) | 7900 XTX 24GB (desktop) — `server_work`, HIP gfx1100, 20GB VRAM cap | 8080 | the same `qwen3.8-flash-next` weights/config (Swift 1.5 IQ3_S), own data dir `/var/mnt/data/llama/strata-hip`; `whisper_nvda` (CUDA) runs on the 5070 Ti beside it |
-| `ai/PolyStrata` (submodule) + `tools/docker` | `strata` (compose service key `strata_laptop`) | RTX 5070 8GB (laptop) | 8080 | **Inkling 2 Mini** (`FAMILY=inkling`, UD-Q4_K_XL, 524288 ctx, vision on CPU, DSpark via `DRAFTING=auto`) — **Tiel retired 2026-11-30** |
+| `ghcr.io/niko1221/strata:latest-cuda13` (upstream image) | `strata` (compose service key `strata_laptop`) | RTX 5070 8GB (laptop) | 8080 | **Inkling 2 Mini** (ISTA GSQ-RCO IQ3_S, `FAMILY=inkling-2-mini MODEL=GSQ-RCO-IQ3_S MODEL_PATH=/models/inkling`, 524288 ctx, vision on CPU, `DRAFTING=auto`) — **PolyStrata removed 2026-12-03; Tiel retired 2026-11-30** |
 
 ## Strata on the desktop — promoted 2026-10-17, Swift 1.5 weights 2026-10-18
 
@@ -657,7 +657,16 @@ CPU-resident* and mmap indirection sat on the expert-gather path. No expert is C
 here, so that rationale no longer applies and plain mmap may cost nothing while making
 llama-swap's cold loads cheaper. Untested — do not assume either way.
 
-## Strata-poly on the laptop — Inkling 2 Mini (Tiel retired 2026-11-30)
+## Strata-poly on the laptop — REMOVED 2026-12-03 (historical; Inkling 2 Mini era, Tiel retired 2026-11-30)
+
+**PolyStrata is gone from this repo.** The `ai/PolyStrata` submodule and
+`ai/polystrata.Dockerfile` are deleted (git history retains them); the laptop's
+`strata_laptop` service runs the published upstream image
+`ghcr.io/niko1221/strata:latest-cuda13` with `FAMILY=inkling-2-mini MODEL=GSQ-RCO-IQ3_S
+MODEL_PATH=/models/inkling CONTEXT=524288 VISION=cpu DRAFTING=auto PARALLEL=1`.
+Everything below is the strata-poly record: **do not re-add the submodule or rebuild
+the Dockerfile**, and poly-era specifics — the `strata-poly` unload endpoint, poly env
+vars, the borrowed-name trick — do not carry over to the upstream image.
 
 The laptop's `strata_laptop` compose service runs the container **`strata`** (submodule
 `ai/PolyStrata`, pinned to **`v0.2.20-poly.7`** = `0d73bb29`; image
@@ -724,7 +733,8 @@ take different variables, and the same name means nothing to the other image.
 **The old Dockerfile gap (historical, pre-0.2.20).** Before v0.2.20, PolyStrata's own
 `Dockerfile` built only the Qwen `strata` engine; `ai/polystrata.Dockerfile` added the
 missing `strata-poly` build. v0.2.20 replaced that with the Terminal + engine-component
-layout described above; `ai/polystrata.Dockerfile` is unused and kept only for history.
+layout described above; `ai/polystrata.Dockerfile` was deleted 2026-12-03 along with the
+submodule (git history retains it).
 
 **The name deliberately does not match the engine's registry name.** `tiel-coder-35b`
 names the **strata-poly** weights now, exactly as `qwen3.8-flash-next` names Swift
