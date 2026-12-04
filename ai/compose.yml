@@ -184,7 +184,6 @@ services:
 
   whisper_cpp:
     profiles:
-      - laptop
       - server_home
       - server_work
     image: ghcr.io/ggml-org/whisper.cpp:main
