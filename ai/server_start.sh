@@ -11,7 +11,7 @@ case "${1:-}" in
   *) echo "usage: $0 home|work" >&2; exit 1 ;;
 esac
 
-podman-compose -f llama-cpp.yml down
-podman-compose -f llama-cpp.yml --profile "$profile" up -d
+podman-compose -f compose.yml down
+podman-compose -f compose.yml --profile "$profile" up -d
 # a recreated strata comes back on a new container IP and litellm keeps the old one cached
 podman restart litellm_server

@@ -15,7 +15,7 @@ export STRATA_DATA_DIR=/var/mnt/data/llama/strata    # same path on both machine
 
 # laptop: llama-swap on the RTX 5070 + Arc iGPU + LiteLLM (the dGPU tier is now part
 # of the laptop profile; --profile nvidia_llama_cpp still starts it alone)
-podman-compose -f ai/llama-cpp.yml --profile laptop up -d --build
+podman-compose -f ai/compose.yml --profile laptop up -d --build
 
 # desktop — one profile at a time; the script brings both stacks down first:
 ./ai/server_start.sh home   # Strata on the 5070 Ti (Swift 1.5 IQ2_XS, 262K)
@@ -26,7 +26,7 @@ Building the desktop engines (first use and after a submodule bump; compiles fro
 submodule on the machine it runs on, minutes):
 
 ```bash
-podman-compose -f ai/llama-cpp.yml --profile server_home build strata
+podman-compose -f ai/compose.yml --profile server_home build strata
 ```
 
 `server_home` is the only profile that builds from source (CUDA, on the machine it runs on).
@@ -129,8 +129,8 @@ export STRATA_DATA_DIR=/var/mnt/data/llama/strata   # override the compose defau
 hf download ukisai/... # the two lines above
 mkdir -p "$STRATA_DATA_DIR"
 
-podman-compose -f ai/llama-cpp.yml --profile server_home build strata
-podman-compose -f ai/llama-cpp.yml --profile server_home up -d
+podman-compose -f ai/compose.yml --profile server_home build strata
+podman-compose -f ai/compose.yml --profile server_home up -d
 podman logs -f strata        # minutes of expected silence: pack unpack, draft fetch, arena load
 ```
 
@@ -139,7 +139,7 @@ build is the HIP image (~10 GB of TheRock wheels inside it):
 
 ```bash
 mkdir -p /var/mnt/data/llama/strata-hip
-podman-compose -f ai/llama-cpp.yml --profile server_work build strata_hip   # 20-40 min
+podman-compose -f ai/compose.yml --profile server_work build strata_hip   # 20-40 min
 ./ai/server_start.sh work   # brings home down first, starts strata_hip + whisper_cpp
 podman logs -f strata       # first setup: image encoder, expert profile, then the arena
 ```
@@ -222,8 +222,8 @@ of the 8GB, so stop it first (it also hands back its RAM):
 cd ~/Projects/dockerfiles
 git pull --ff-only
 mkdir -p /var/mnt/data/llama/strata
-podman-compose -f ai/llama-cpp.yml --profile laptop stop nvidia_llama_swap
-podman-compose -f ai/llama-cpp.yml --profile laptop up -d strata_laptop
+podman-compose -f ai/compose.yml --profile laptop stop nvidia_llama_swap
+podman-compose -f ai/compose.yml --profile laptop up -d strata_laptop
 podman logs -f strata   # minutes of expected silence: tokenizer pack, config, model load
 ```
 
@@ -238,7 +238,7 @@ image**; the gateway after ~30-60s; `free -h` for the resident footprint.
 
 **Co-residency: free the card before any llama-swap load.** While `strata` is resident
 it holds ~7-8GB of the card, so `gemma-4-26b-a4b` / `gemma-4-e4b` loads on `:8081`
-need the card first: `podman-compose -f ai/llama-cpp.yml --profile laptop stop
+need the card first: `podman-compose -f ai/compose.yml --profile laptop stop
 strata_laptop`. The retired strata-poly answered `POST :8080/api/models/unload`; the
 upstream image's support for that endpoint is **unverified** — treat stopping the
 container as the path until it is proven. The reverse direction is the same: unload
@@ -252,7 +252,7 @@ history (the `ai/plans/strata-laptop-tiel.md` runbook was removed 2026-12-04).
 
 Local speech-to-text is one off-the-shelf container running **whisper.cpp**'s
 `whisper-server` on the **CPU**, with **large-v3-turbo**. No local build, no submodule, no
-diarization. Service `whisper_cpp` in `ai/llama-cpp.yml`, profiles `laptop`, `server_home`
+diarization. Service `whisper_cpp` in `ai/compose.yml`, profiles `laptop`, `server_home`
 and `server_work` — it runs on both machines and in both desktop profiles. Container
 `whisper_cpp`, host `:8083` → container `:9090`.
 
@@ -266,7 +266,7 @@ and `server_work` — it runs on both machines and in both desktop profiles. Con
 
 ```bash
 export LLAMA_MODELS_DIR=/var/mnt/data/llama/models
-podman-compose -f ai/llama-cpp.yml --profile laptop up -d whisper_cpp
+podman-compose -f ai/compose.yml --profile laptop up -d whisper_cpp
 ```
 
 On the desktop use `--profile server_home` or `--profile server_work`; `ai/server_start.sh`
@@ -485,7 +485,7 @@ is :4000 on both machines).
 
 | file | what |
 |---|---|
-| `llama-cpp.yml` | compose: laptop llama-swap instances, desktop Strata, `whisper_cpp`, LiteLLM, postgres |
+| `compose.yml` | compose: laptop llama-swap instances, desktop Strata, `whisper_cpp`, LiteLLM, postgres |
 | `llama-swap-nvidia.yaml` | laptop primary GPU |
 | `llama-swap-intel.yaml` | laptop secondary GPU (iGPU) |
 | `litellm-config.laptop.yaml` | laptop gateway: local + remote model names |

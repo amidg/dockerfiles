@@ -34,7 +34,7 @@ in `~/.hermes/secrets.env`; `.env` and `profiles/inext/.env` are symlinks to it,
 
 **LiteLLM and Postgres credentials live in `ai/litellm.env` only (2026-12-04).** It now carries
 `DATABASE_URL` with the real `POSTGRES_PASSWORD`, and both `postgres` and `base_litellm` in
-`ai/llama-cpp.yml` load it via `env_file`. Compose interpolation must never build
+`ai/compose.yml` load it via `env_file`. Compose interpolation must never build
 `DATABASE_URL` or set the Postgres password from `${POSTGRES_PASSWORD:-litellm}` — compose does
 not read `env_file` for interpolation, so a plain `podman-compose up -d` baked the 7-character
 default into the URL while the existing Postgres volume kept the 64-character secret. Result:
@@ -63,7 +63,7 @@ Each advertises only what its device can run.
 ## Strata on the desktop — promoted 2026-10-17, Swift 1.5 weights 2026-10-18
 
 The desktop stopped running llama.cpp. It runs **Strata** (git submodule `ai/Strata`,
-pinned to a release tag; built by `podman-compose -f ai/llama-cpp.yml --profile server_home up
+pinned to a release tag; built by `podman-compose -f ai/compose.yml --profile server_home up
 -d --build` with `CUDA_ARCHITECTURES=120`) serving **Swift 1.5 IQ2_XS** — family `swift`
 (`ukisai/Swift-1.5-Qwen3.8-Flash-Next-GSQ-RCO-GGUF`), a 125B-A6B MoE with a ~51B n-gram
 (PLE) table and a bundled MTP draft layer.
@@ -727,7 +727,7 @@ and `mmproj-F16.gguf` stays for the gemma entries).
 **The name is the desktop's name on purpose.** The desktop's resident container is also
 `strata`, and the data dir on both machines is `/var/mnt/data/llama/strata` — same name,
 same path, separate hosts, two different engines. The laptop's compose **service key** is
-`strata_laptop` only because the shared `llama-cpp.yml` cannot hold two services with the
+`strata_laptop` only because the shared `compose.yml` cannot hold two services with the
 same name: `podman-compose` commands take the key, `podman` commands and the podman DNS
 name take `strata`. `STRATA_ALLOWED_HOSTS=strata` matches the desktop's precedent.
 
@@ -851,7 +851,7 @@ not on a quality win measured here.
 GGUFs (Q3_K_XL 17.23GB, Q3_K_M 17.10GB), `qwen3.6-35b-mmproj-F16.gguf` (899MB) and both
 throwaway test dirs were deleted: **35.24GB freed** (162.41 → 127.17GB used on
 `/var/mnt/data`). No config referenced them — `llama-swap-nvidia.yaml`,
-`llama-swap-intel.yaml`, `litellm-config.laptop.yaml`, `llama-cpp.yml` and
+`llama-swap-intel.yaml`, `litellm-config.laptop.yaml`, `compose.yml` and
 `strata/config/*.json` all came back clean. Kept: `Tiel-Coder-35B-A3B-MTP-UD-Q3_K_XL.gguf`
 (17.23GB), `tiel-coder-35b-mmproj-BF16.gguf` and its `mmproj-BF16.gguf` hardlink (903MB),
 `strata/config/strata-tiel-ud-q3_k_xl.json` and the tiel pack. The resident `strata`
@@ -2306,7 +2306,7 @@ it removes the GPU-residency conflict on every machine — including the desktop
 
 | | |
 |---|---|
-| service / profiles | `whisper_cpp` in `ai/llama-cpp.yml` — `laptop`, `server_home`, `server_work` |
+| service / profiles | `whisper_cpp` in `ai/compose.yml` — `laptop`, `server_home`, `server_work` |
 | image | `ghcr.io/ggml-org/whisper.cpp:main` (1.15 GB) |
 | container / port | `whisper_cpp`, host 8083 → container 9090 |
 | model | `${LLAMA_MODELS_DIR}/whisper/ggml-large-v3-turbo.bin` (1.62 GB), `:z,ro` at `/models` |
@@ -2649,7 +2649,7 @@ each rejection costs a full ~18s load.
   `gemma-4-26b` (since retired) that became a duplicate `model_name` and LiteLLM would have load-balanced
   across a live and a dead endpoint.
 - **The server-side LiteLLM is in-repo and live — edit it here (2026-10-17).**
-  `llama-cpp.yml` runs it as `litellm_server` (profiles `server_home` / `server_work`, published :4000 →
+  `compose.yml` runs it as `litellm_server` (profiles `server_home` / `server_work`, published :4000 →
   chat.gusev.tech) mounting **`litellm-config.desktop.yaml`**, which now fronts `strata`
   and exposes exactly one local model, `qwen3.8-flash-next`. The old
   `litellm-config.server.yaml` (and its `qwen3.8-27b`/`qwen3.6-35b` entries plus the
