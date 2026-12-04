@@ -46,7 +46,7 @@ curl -s localhost:4000/health/liveliness
 | `localhost:4000/v1` | LiteLLM gateway — **point agents here** |
 | `localhost:4000/ui` | admin (log in with `LITELLM_MASTER_KEY`) |
 | `localhost:8081` | laptop primary GPU (RTX 5070), direct to llama-swap — manual `--profile nvidia_llama_cpp` only |
-| `localhost:8082` | laptop Arc iGPU (llama-swap) — `embeddinggemma-2` resident, `gemma-4-e2b` on request |
+| `localhost:8082` | laptop Arc iGPU (llama-swap) — `embeddinggemma-2` resident, `gemma-4-e2b` and `lfm3-omni-2b` on request |
 | `localhost:8083` | whisper.cpp STT (`whisper_cpp`, CPU, in every profile; no diarization) |
 | `localhost:8080` | Strata: desktop (5070 Ti in `server_home`, 7900 XTX in `server_work`) or laptop (RTX 5070, `laptop` profile) — API key required |
 
@@ -291,7 +291,8 @@ ffmpeg inside the image; `response_format` also accepts `text`, `srt` and `vtt`.
 
 Both LiteLLM configs wire `whisper` to `http://whisper_cpp:9090/v1`
 (`mode: audio_transcription`, timeouts 2400), so Hermes STT can point `stt.openai.base_url`
-at `http://localhost:4000/v1` (model `whisper`) or call `:8083` directly.
+at `http://localhost:4000/v1` (model `whisper`) or call `:8083` directly. The laptop
+also carries `lfm3-transcribe` (`response_format: json`) with `→ whisper` fallback.
 
 **Measured on the CPU (Core Ultra 9 285H, `-t 8`, warm):**
 
@@ -308,9 +309,11 @@ promise diarization from this service.
 
 **STT is CPU-only on every machine.** The desktop's `server_work` profile no longer gives
 the 5070 Ti to whisper: the card is free for other work and transcription runs on the CPU
-alongside Strata. `gemma-4-e2b` can transcribe on the iGPU (2.3 s per 10 s clip) but is
-**not wired for STT** — 30 s per clip, worse WER on non-clean audio, and it rejects
-OGG/Opus/m4a. Key points: `Knowledge_Nest/Agent/Configuration/STT.md`.
+alongside Strata. Gemma and LFM3 can transcribe on the iGPU but are **not default STT**:
+Gemma has a 30 s clip limit; LFM3 is fast on short clips (1.5 s / 11 s, 6.3 s / 48 s)
+but collapses on long files (257 words vs whisper.cpp's 1,866 in 10 min). LFM3 is wired
+as the small aux LLM and as on-request `lfm3-transcribe`; `whisper_cpp` stays the default.
+Key points: `Knowledge_Nest/Agent/Configuration/STT.md`.
 
 **Retired 2026-12-04: `whisper-pro-asr`, and the Intel SYCL variant.** The old stack —
 submodule `ai/Whisper-Pro-ASR`, `ai/Containerfile.whisper_intel` (4.7 GB),
@@ -353,10 +356,12 @@ Direct names, no aliases. The laptop and the desktop serve different names — a
 | `gemma-4-e4b` | laptop | llama-swap, RTX 5070, MTP, 128K | on-demand fallback (fast, vision, audio); nothing routes to it by default |
 | `embeddinggemma-2` | laptop | llama-swap, Arc iGPU | embeddings |
 | `gemma-4-e2b` | laptop | llama-swap, Arc iGPU, 32K, Q4_K_M, `--reasoning off`, vision | on request only (`ttl: 600`); no Hermes role uses it since 2026-12-04; LiteLLM fallback `→ hy4-flash` |
+| `lfm3-omni-2b` | laptop | llama-swap, Arc iGPU, 32K, Q8_0, audio+vision | small aux model since 2026-12-04: vision, titles, memory rewrite, TTS tags, profile; audio measured but not default STT (long files collapse) |
 | `glm-5.3-flash` | **OpenCode Go** (cloud) | `https://opencode.ai/inference/go/v1`, capped 262K/32K | cloud fallback for `qwen3.8-flash-next` on both machines |
 | `deepseek-v4.1-flash` | **OpenCode Go** (cloud) | same endpoint, capped 262K/32K | second hop for `qwen3.8-flash-next` on both machines |
 | `mimo-v2.6-flash` | **OpenCode Go** (cloud) | same endpoint, capped 262K/32K | `web_extract` target, `gemma-4-e2b`'s fallback; cheapest Go model |
-| `whisper` | both | whisper.cpp (`whisper_cpp`), large-v3-turbo, CPU | STT — no diarization |
+| `whisper` | both | whisper.cpp (`whisper_cpp`), large-v3-turbo, CPU | default STT — no diarization |
+| `lfm3-transcribe` | laptop | LFM3-Omni-2B Q8_0, Arc iGPU | on-request STT; falls back to `whisper` (M4A/Opus, long files) |
 
 Both LiteLLM configs carry the three OpenCode Go entries; the desktop's LiteLLM serves
 `qwen3.8-flash-next` locally plus the Go entries — the cloud Anthropic/Gemini entries were

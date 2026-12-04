@@ -16,6 +16,7 @@ groups:
     exclusive: false
     members:
       - gemma-4-e2b
+      - lfm3-omni-2b
 
 models:
   "gemma-4-e2b":
@@ -30,6 +31,21 @@ models:
         --cache-reuse 256 \
         --reasoning off \
         --temp 0.7 --top-k 20 --top-p 0.8 --presence-penalty 0.5
+    proxy: "http://127.0.0.1:${PORT}"
+    ttl: 600
+    disableKeepAlives: true
+
+  "lfm3-omni-2b":
+    cmd: |
+      /app/llama-server \
+        --model /models/LFM3-Omni-2B-Q8_0.gguf \
+        --mmproj /models/mmproj-LFM3-Omni-2B-Q8_0.gguf \
+        --host 127.0.0.1 --port ${PORT} \
+        --n-gpu-layers 99 --ctx-size 32768 --parallel 1 \
+        --flash-attn on --cache-type-k f16 --cache-type-v f16 \
+        --batch-size 2048 --ubatch-size 2048 \
+        --cache-reuse 256 \
+        --reasoning off --temp 0
     proxy: "http://127.0.0.1:${PORT}"
     ttl: 600
     disableKeepAlives: true

@@ -63,8 +63,8 @@ box on fallback.
 ## Architecture
 
 Two machines. The laptop's `laptop` profile runs the Arc iGPU llama-swap, LiteLLM and
-**one resident strata-poly process**; STT is `whisper_cpp` on the CPU on both
-machines; the RTX 5070 llama-swap is manual (`--profile
+**one resident strata-poly process**; STT default is `whisper_cpp` on the CPU on both
+machines (LFM3 audio is on request only, never the default after long-file collapse); the RTX 5070 llama-swap is manual (`--profile
 nvidia_llama_cpp`) since 2026-10-20. The desktop runs one resident Strata process:
 `server_home` (5070 Ti, CUDA) or `server_work` (7900 XTX, HIP, plus `whisper_cpp` on the CPU).
 The two desktop profiles are **mutually exclusive** — both own container `strata` and port
@@ -74,7 +74,7 @@ Each advertises only what its device can run.
 | config | container | device | port | models |
 |---|---|---|---|---|
 | `llama-swap-nvidia.yaml` | `llama_swap_nvidia` | RTX 5070 8GB (laptop) | 8081 | `gemma-4-26b-a4b` (MTP, vision + mmproj, 131K, N=27, on-demand), `gemma-4-e4b` (MTP, vision, 128K, qat, q8_0 KV, on-demand fallback) — **not in the `laptop` profile since 2026-10-20; start with `--profile nvidia_llama_cpp`**; `tiel-coder-35b` removed 2026-12-03 |
-| `llama-swap-intel.yaml` | `llama_swap_intel` | Arc Pro iGPU (laptop) | 8082 | `embeddinggemma-2` (embeddings only, preloaded and resident), `gemma-4-e2b` (Q4_K_M, 32K, f16 KV, `--reasoning off`, mmproj, `ttl: 600`, on-request in `igpu_ondemand`) — **unwired from Hermes 2026-12-04**, see [The tiny tier](#the-tiny-tier-arc-igpu) |
+| `llama-swap-intel.yaml` | `llama_swap_intel` | Arc Pro iGPU (laptop) | 8082 | `embeddinggemma-2` (embeddings only, preloaded and resident), `gemma-4-e2b` and `lfm3-omni-2b` (both `ttl: 600`, on-request in `igpu_ondemand`); LFM3 Q8_0 + audio/vision projector, 32K — **LFM3 took the Hermes aux roles 2026-12-04**; gemma stays available on request, see [The tiny tier](#the-tiny-tier-arc-igpu) |
 | `ai/Strata` (submodule) | `strata` | 5070 Ti 16GB (desktop) — `server_home` | 8080 | `qwen3.8-flash-next` (**Swift 1.5 IQ2_XS, Strata**, 512K, `k8v4` KV, vision on CPU, arena pinned 40 of 96GB RAM) |
 | `ghcr.io/niko1221/strata:0.2.21-rocm-gfx110x` (upstream, engine 0.1.67) | `strata` (compose service key `strata_hip`) | 7900 XTX 24GB (desktop) — `server_work`, HIP gfx1100, 20GB VRAM cap | 8080 | the same `qwen3.8-flash-next` weights/config (Swift 1.5 IQ3_S), own data dir `/var/mnt/data/llama/strata-hip`; `whisper_cpp` (CPU) runs beside it |
 | `ghcr.io/niko1221/strata:latest-cuda13` (upstream image) | `strata` (compose service key `strata_laptop`) | RTX 5070 8GB (laptop) | 8080 | **Inkling 2 Mini** (ISTA GSQ-RCO IQ3_S, `FAMILY=inkling-2-mini MODEL=GSQ-RCO-IQ3_S MODEL_PATH=/models/inkling`, 524288 ctx, vision on CPU, `DRAFTING=auto`) — **PolyStrata removed 2026-12-03; Tiel retired 2026-11-30** |
@@ -222,7 +222,8 @@ dropping the reserve.
   the Core Ultra 9 285H, so the 5070 Ti is no longer withheld from other work for whisper.
   See [Whisper STT — whisper.cpp](#whisper-stt--whispercpp-2026-12-04).
 - **`litellm_server` serves both profiles** (one config, one :4000); the `whisper` entry is
-  live under both, because `whisper_cpp` is CPU-only and part of both profiles.
+  live under both, because `whisper_cpp` is CPU-only and part of both profiles. LFM3's
+  `lfm3-transcribe` entry is laptop-only; it falls back to `whisper`.
 - **First boot is a debugging session until proven on the box.** The image builds here but
   the HIP engine + Tuning + podman device wiring (`base_amdgpu`: `/dev/kfd`, `/dev/dri`,
   `ipc: host`) has never run in this repo. Check: `podman logs strata | head -50` names
@@ -936,7 +937,8 @@ Aliases are gone. Agents, Hermes, and opencode now reference models directly:
 | ~~`qwen3.6-35b`~~ (Q3_K_XL) | *deleted 2026-10-19 — lost the 2026-10-18 A/B on agentic task time and image OCR* | — |
 | ~~`lfm2.5-24b`~~ | *retired 2026-10-18 — replaced by `gemma-4-26b-a4b`; GGUF deleted* | — |
 | ~~`tiel-coder-35b`~~ | *retired 2026-10-18; GGUF deleted* | — |
-| `gemma-4-e2b` | laptop iGPU (Arc, 32K, Q4_K_M, f16 KV, `--reasoning off`, vision via mmproj) | **on-request since 2026-12-04**: entry stays in llama-swap and LiteLLM, but no Hermes role points at it (all former aux roles moved to `hy4-flash`); `ttl: 600` unloads it after 10 min idle; LiteLLM fallback `→ hy4-flash` |
+| `gemma-4-e2b` | laptop iGPU (Arc, 32K, Q4_K_M, f16 KV, `--reasoning off`, vision via mmproj) | **on request since 2026-12-04**: entry stays in llama-swap and LiteLLM, no Hermes role points at it; `ttl: 600`; LiteLLM fallback `→ hy4-flash` |
+| `lfm3-omni-2b` | laptop iGPU (Arc, 32K, Q8_0, f16 KV, `--reasoning off`, audio+vision projector) | **small aux model since 2026-12-04**: `vision`, `title_generation`, `memory_query_rewrite`, `tts_audio_tags`, `profile_describer`; `ttl: 600`; also `lfm3-transcribe` (not default STT) |
 | `embeddinggemma-2` | laptop iGPU (Arc, 8K ctx, embeddings only) | embeddings |
 | `glm-5.3-flash` | **OpenCode Go** (`https://opencode.ai/inference/go/v1`), 1M/131K declared in full | cloud fallback for `qwen3.8-flash-next` on both machines; see [OpenCode Go entries](#opencode-go-entries--cloud-fallbacks-2026-10-22) |
 | `deepseek-v4.1-flash` | **OpenCode Go**, 1M/384K declared in full | second hop for `qwen3.8-flash-next` on both machines |
@@ -1087,7 +1089,8 @@ the same session.** Ratios have been stable across every repetition.
 | RTX 5070 | *no-MTP control* **(arm removed)** | 410 t/s | 29.7 t/s (35.3 shallow) | ~6100 MiB |
 | RTX 5070 | `gemma-4-26b` *(retired; MTP, vision, 128K)* | 1267 t/s | 26.3 t/s (25.3 shallow) | ~7105 MiB |
 | RTX 5070 | `gemma-4-e4b` *(MTP, vision, 128K, qat, q8_0 KV)* | **3114 t/s** | **134.8 t/s** (143.5 shallow), acc 50%/66% | ~7432 MiB |
-| Arc iGPU | `gemma-4-e2b` **(on request since 2026-12-04; `ttl: 600`)** | 713 t/s | 14.4 t/s (17.4 shallow) | ~3.5 GB RAM while loaded |
+| Arc iGPU | `lfm3-omni-2b` Q8_0 **(on request; `ttl: 600`)** | 1778 t/s @30.2K tokens | 34.0 t/s (deep 27.6 @30.2K) | ~2.4 GB while loaded |
+| Arc iGPU | `gemma-4-e2b` **(on request; `ttl: 600`)** | 713 t/s | 14.4 t/s (17.4 shallow) | ~3.5 GB while loaded |
 | Arc iGPU | `embeddinggemma-2` | embeddings only | — | ~3.5 GB RAM |
 | CPU | whisper.cpp `large-v3-turbo` (ASR, not an LLM) | — | 18.5-20.6 s / 60 s clip, `-t 8` | host RAM |
 
@@ -2095,15 +2098,22 @@ and that is where the iGPU is weakest. A second tier is not an obvious win eithe
 
 ## The tiny tier (Arc iGPU)
 
-**Unwired from Hermes since 2026-12-04.** The model is still available on request through
-llama-swap and LiteLLM; no `auxiliary.*` role names it (all five former roles moved to
-`hy4-flash`). The llama-swap entry stays in `igpu_ondemand` (`swap: false`, `exclusive: false`)
-with `ttl: 600`: it loads on the first request and unloads after 10 min idle, while
-`embeddinggemma-2` is preloaded and resident in the `igpu` group. Verified after restart:
-`embeddinggemma-2` loaded, `gemma-4-e2b` unloaded; a gateway request loaded gemma and
-answered; manual unload restored the default. Config: Q4_K_M, 32K, f16 KV,
-`--reasoning off`, mmproj. The earlier vision/fallback roles are history: hy4-flash won
-the 2026-11-24 OCR decision and the Go chain is the fallback now.
+**LFM3 took the small-aux role on 2026-12-04.** `lfm3-omni-2b` runs Q8_0
+(`LFM3-Omni-2B-Q8_0.gguf`, 1.85 GB) with `mmproj-LFM3-Omni-2B-Q8_0.gguf` (507 MB),
+32K context, f16 KV, flash attention, `--reasoning off --temp 0`, `ttl: 600` in
+`igpu_ondemand`; `embeddinggemma-2` stays preloaded and resident in `igpu`. No startup
+preload of gemma or LFM3. Verified: after restart only embeddings loaded; a request
+loaded LFM3 and answered. It carries `vision`, `title_generation`,
+`memory_query_rewrite`, `tts_audio_tags` and `profile_describer`; gemma remains
+available on request but unwired.
+
+`llmbench.py --tests all --rounds 3` at 32K context, direct :8082 (2026-12-04):
+thinking off, approval `APPROVE`, tools 4/4, quality 4/4, vision yes, longctx
+found at 30,269 tokens (1,537 t/s prefill). A cold single-round perf at 30,225
+prompt tokens measured 1,778 t/s prefill, 34.0 t/s decode and 27.6 t/s deep.
+Repeated prompts hit the server cache (later rounds report only 2,048 tokens),
+so round 1 of the cold run is the prefill number. No same-run gemma comparison,
+so these are absolute numbers only.
 
 **`gemma-4-e2b` served background tasks** — Q4_K_M, 64K, `--ubatch-size
 2048`, **`f16` KV**, **no MTP**, `--reasoning off`. It is the only vision model on this tier
@@ -2277,9 +2287,10 @@ is no longer worth testing: it needs a second entry, and the request field does 
 ## Per-device notes
 
 **Intel iGPU (Arc)** — SYCL via the upstream-tracking `:intel` image. `embeddinggemma-2` is
-preloaded at startup (`hooks.on_startup.preload`) and resident (`ttl: 0`). `gemma-4-e2b` is
-available on request only (`igpu_ondemand`, `ttl: 600`), ~3.5 GB each when loaded; no Hermes
-role points at it since 2026-12-04 (see [The tiny tier](#the-tiny-tier-arc-igpu)).
+preloaded at startup (`hooks.on_startup.preload`) and resident (`ttl: 0`). `gemma-4-e2b`
+and `lfm3-omni-2b` are on request only (`igpu_ondemand`, `ttl: 600`, ~3.5 GB and ~2.4 GB
+while loaded). LFM3 carries the five former gemma aux roles; gemma is available but unwired
+(see [The tiny tier](#the-tiny-tier-arc-igpu)).
 
 - **Cold-start:** the `intel_sycl_cache` volume (`/root/.cache`) persists the SYCL/Level-Zero
   JIT kernel cache. Without it every recreate recompiles all kernels — measured **4m32s**
@@ -2325,7 +2336,7 @@ it removes the GPU-residency conflict on every machine — including the desktop
 
 | | |
 |---|---|
-| service / profiles | `whisper_cpp` in `ai/compose.yml` — `laptop`, `server_home`, `server_work` |
+| service / profiles | `whisper_cpp` in `ai/compose.yml` — `laptop`, `server_home`, `server_work` (default STT); LFM3 transcription via `llama_swap_intel` on the laptop only |
 | image | `ghcr.io/ggml-org/whisper.cpp:main` (1.15 GB) |
 | container / port | `whisper_cpp`, host 8083 → container 9090 |
 | model | `${LLAMA_MODELS_DIR}/whisper/ggml-large-v3-turbo.bin` (1.62 GB), `:z,ro` at `/models` |
@@ -2362,20 +2373,26 @@ flags. `exec` keeps `whisper-server` as PID 1 so signals reach it.
 `base_url: http://localhost:4000/v1`) needs no per-machine change.
 `podman restart litellm` after a config edit, as always.
 
-**`gemma-4-e2b` as STT — evaluated, deliberately not wired (2026-12-04).** The iGPU model
-already carries audio (the e2b mmproj holds the ~300M audio encoder), and llama-swap answers
-`POST /v1/audio/transcriptions` for it. Measured: 2.3 s per 10 s clip (whisper 6.5 s), 0% WER
-on clean human speech, ~2.0 s warm through the gateway. Kept off because: 30 s of audio per
-clip (chunking fixes duration, not accuracy); 21-27% WER on a 48 s synthetic voice where
-whisper read 4% (spelling variants only); OGG/Opus voice notes and m4a are rejected
-(`Failed to load image or audio file`), while whisper's `--convert` accepts them; and
-LiteLLM needs `response_format: json` on that entry, since its transform layer otherwise
-sends `verbose_json` and llama-server refuses it. Enabling it is a two-line change: point the
-laptop `whisper` entry at `model: openai/gemma-4-e2b` /
-`api_base: http://llama_swap_intel:8080/v1`, add `response_format: json`, keep `whisper_cpp`
-in the profile for the containers that need the long-file path. Key points, caveats and
-sources: `/var/home/dmitrii/Documents/Knowledge_Nest/Agent/Configuration/STT.md` and
-`/var/home/dmitrii/Documents/Knowledge_Nest/Agent/Research/2026-12-04 gemma-4-audio-vs-whisper.md`.
+**`gemma-4-e2b` as STT — evaluated, not wired.** Gemma audio stayed a curiosity: 30 s
+per clip, worse WER on non-clean audio, OGG/Opus/m4a rejected, event-shaped transcription
+response, no Gemma `/v1/realtime`.
+
+**LFM3-Omni-2B as STT — evaluated 2026-12-04, NOT the default.** Q8_0 + Q8 projector,
+loaded on request in llama-swap. Direct `POST /v1/audio/transcriptions` returns an
+event-shaped `transcript.text.done` body; LiteLLM's `response_format: json` converts it to
+OpenAI `{"text":...}` in the `lfm3-transcribe` deployment. Through that route:
+`jfk.wav` 0% WER in 1.5 s (whisper 5.7 s), 48 s synthetic clip 7.3% WER in 6.3 s
+(whisper 4.0% in 12.6 s); WAV/MP3/stereo-48k accepted, M4A/Opus rejected. Realtime
+`ws://.../v1/realtime?intent=transcription` streamed word deltas and a complete JFK
+transcript. **But long files fail:** a 3 min clip produced 411 words / ~37% WER against
+whisper-cpp's 563 words / ~9%; a 10 min clip produced 257 words / ~93% WER in 20 s
+against whisper-cpp's 1,866 words / ~8% in 198 s. Chunking 10 min into 20 x 30 s calls
+recovered 1,838 words / ~14% in 79 s, but Hermes' STT path has no chunking shim.
+Therefore `whisper` stays on `whisper_cpp`; `lfm3-transcribe` is an on-request deployment
+with `fallbacks: lfm3-transcribe → whisper` so unsupported containers and long recordings
+still land on whisper.cpp. Key points: `Knowledge_Nest/Agent/Configuration/STT.md`;
+full research note: `/var/home/dmitrii/Documents/Knowledge_Nest/Agent/Research/2026-12-04 LFM3-Omni-2B vs whisper.md`.
+
 `podman restart litellm` after a config edit, as always.
 
 **No diarization.** whisper.cpp has no speaker labelling and nothing in this stack adds it.
@@ -2498,7 +2515,7 @@ roles are on three models:
 | tier | tasks |
 |---|---|
 | **`qwen3.8-flash-next` (remote Strata, gateway default)** | `mcp`, `skills_hub`, `approval`*, `compression`, `kanban_decomposer`, `curator`, `monitor`, `triage_specifier`, `goal_judge` |
-| **`hy4-flash` (OpenCode Go, cloud)** | `vision`, `title_generation`, `tts_audio_tags`, `memory_query_rewrite`, `profile_describer` (moved off `gemma-4-e2b` 2026-12-04; a cloud aux role evicts nothing) |
+| **`lfm3-omni-2b` (laptop iGPU, on request)** | `vision`, `title_generation`, `tts_audio_tags`, `memory_query_rewrite`, `profile_describer` (took the old gemma roles 2026-12-04; a local on-demand model can load while embeddings stay resident) |
 | **`beam-free` (Go cloud, free)** | `web_extract` — browser snapshots > 15 000 chars; free Go model at 159 t/s (TokenDyno), and a cloud aux role evicts nothing |
 
 \*The `server-qwen3.8-27b` group moved here on 2026-10-18: those names had been pointing at

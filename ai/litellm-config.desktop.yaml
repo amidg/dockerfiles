@@ -8,6 +8,15 @@ model_list:
       max_input_tokens: 32768
       max_output_tokens: 8192
 
+  - model_name: lfm3-omni-2b
+    litellm_params:
+      model: openai/lfm3-omni-2b
+      api_base: http://llama_swap_intel:8080/v1
+      api_key: sk-no-key-required
+    model_info:
+      max_input_tokens: 32768
+      max_output_tokens: 8192
+
   - model_name: embeddinggemma-2
     litellm_params:
       model: openai/embeddinggemma-2
@@ -93,6 +102,7 @@ router_settings:
   fallbacks:
     - qwen3.8-flash-next: ["hy4-flash"]
     - gemma-4-e2b: ["hy4-flash"]
+    - lfm3-omni-2b: ["hy4-flash"]
     - embeddinggemma-2: ["gemini-embedding-2"]
     - hy4-flash: ["deepseek-v4.1-flash"]
   model_group_retry_policy:
