@@ -74,10 +74,10 @@ Each advertises only what its device can run.
 | config | container | device | port | models |
 |---|---|---|---|---|
 | `llama-swap-nvidia.yaml` | `llama_swap_nvidia` | RTX 5070 8GB (laptop) | 8081 | `gemma-4-26b-a4b` (MTP, vision + mmproj, 131K, N=27, on-demand), `gemma-4-e4b` (MTP, vision, 128K, qat, q8_0 KV, on-demand fallback) — **not in the `laptop` profile since 2026-10-20; start with `--profile nvidia_llama_cpp`**; `tiel-coder-35b` removed 2026-12-03 |
-| `llama-swap-intel.yaml` | `llama_swap_intel` | Arc Pro iGPU (laptop) | 8082 | `embeddinggemma-2` (embeddings only) is preloaded and resident (`igpu`, `ttl: 0`). `gemma-4-e2b` and `lfm3-omni-2b` (Q8_0 + audio/vision projector, 32K) are on request (`igpu_ondemand`, `ttl: 600`); neither carries a Hermes role — the five small roles moved to `hy4-flash` via OpenCode Go 2026-12-04, see [The tiny tier](#the-tiny-tier-arc-igpu) |
+| `llama-swap-intel.yaml` | `llama_swap_intel` | Arc Pro iGPU (laptop) | 8082 | `embeddinggemma-2` (embeddings only) is preloaded and resident (`igpu`, `ttl: 0`). `gemma-4-e2b` and `lfm3-omni-2b` (Q8_0 + audio/vision projector, 32K) are on request (`igpu_ondemand`, `ttl: 600`); neither carries a Hermes role or a LiteLLM entry since 2026-12-04 — the five small roles moved to `hy4-flash` via OpenCode Go, see [The tiny tier](#the-tiny-tier-arc-igpu) |
 | `ai/Strata` (submodule) | `strata` | 5070 Ti 16GB (desktop) — `server_home` | 8080 | `qwen3.8-flash-next` (**Swift 1.5 IQ2_XS, Strata**, 512K, `k8v4` KV, vision on CPU, arena pinned 40 of 96GB RAM) |
 | `ghcr.io/niko1221/strata:0.2.21-rocm-gfx110x` (upstream, engine 0.1.67) | `strata` (compose service key `strata_hip`) | 7900 XTX 24GB (desktop) — `server_work`, HIP gfx1100, 20GB VRAM cap | 8080 | the same `qwen3.8-flash-next` weights/config (Swift 1.5 IQ3_S), own data dir `/var/mnt/data/llama/strata-hip`; `whisper_cpp` (CPU) runs beside it |
-| `ghcr.io/niko1221/strata:latest-cuda13` (upstream image) | `strata` (compose service key `strata_laptop`) | RTX 5070 8GB (laptop) | 8080 | **Inkling 2 Mini** (ISTA GSQ-RCO IQ3_S, `FAMILY=inkling-2-mini MODEL=GSQ-RCO-IQ3_S MODEL_PATH=/models/inkling`, 524288 ctx, vision on CPU, `DRAFTING=auto`) — **PolyStrata removed 2026-12-03; Tiel retired 2026-11-30** |
+| `ghcr.io/niko1221/strata:latest-cuda13` (upstream image) | `strata` (compose service key `strata_laptop`) | RTX 5070 8GB (laptop) | 8080 | **Qwen4-35B-A3B UD-IQ4_XS** (`FAMILY=qwen4-35b-a3b MODEL=UD-IQ4_XS MODEL_PATH=/models/qwen4-35b-a3b-ud-iq4-xs`, 524288 ctx, `KV=int8`, `VISION=cpu`, `DRAFTING=auto`, `STRATA_SET=ple-io=direct`, `STRATA_RAM_KEEP_GIB=8`) — wired 2026-12-04, **not started**; needs the upstream 0.2.26 engine for the q4-lite build |
 
 ## Strata on the desktop — promoted 2026-10-17, Swift 1.5 weights 2026-10-18
 
@@ -221,9 +221,10 @@ dropping the reserve.
   `whisper_nvda` service is gone; STT is `ghcr.io/ggml-org/whisper.cpp:main` with `-t 8` on
   the Core Ultra 9 285H, so the 5070 Ti is no longer withheld from other work for whisper.
   See [Whisper STT — whisper.cpp](#whisper-stt--whispercpp-2026-12-04).
-- **`litellm_server` serves both profiles** (one config, one :4000); the `whisper` entry is
-  live under both, because `whisper_cpp` is CPU-only and part of both profiles. LFM3's
-  `lfm3-transcribe` entry is laptop-only; it falls back to `whisper`.
+- **STT bypasses LiteLLM since 2026-12-04**: `whisper`, `lfm3-transcribe`, `gemma-4-e2b`,
+  `lfm3-omni-2b` and laptop `inkling-2-mini-iq3_s` were removed from both gateway configs.
+  Hermes points `stt.openai.base_url` at `http://localhost:8083/v1` directly; `whisper_cpp`
+  is CPU-only and part of all three profiles. The llama-swap models remain on request.
 - **First boot is a debugging session until proven on the box.** The image builds here but
   the HIP engine + Tuning + podman device wiring (`base_amdgpu`: `/dev/kfd`, `/dev/dri`,
   `ipc: host`) has never run in this repo. Check: `podman logs strata | head -50` names
@@ -691,10 +692,10 @@ llama-swap's cold loads cheaper. Untested — do not assume either way.
 ## Strata-poly on the laptop — REMOVED 2026-12-03 (historical; Inkling 2 Mini era, Tiel retired 2026-11-30)
 
 **PolyStrata is gone from this repo.** The `ai/PolyStrata` submodule and
-`ai/polystrata.Dockerfile` are deleted (git history retains them); the laptop's
-`strata_laptop` service runs the published upstream image
-`ghcr.io/niko1221/strata:latest-cuda13` with `FAMILY=inkling-2-mini MODEL=GSQ-RCO-IQ3_S
-MODEL_PATH=/models/inkling CONTEXT=524288 VISION=cpu DRAFTING=auto PARALLEL=1`.
+`ai/polystrata.Dockerfile` are deleted (git history retains them). The laptop's
+`strata_laptop` service was repointed on 2026-12-04 to Qwen4-35B-A3B UD-IQ4_XS
+(see the table above); the Inkling 2 Mini settings shown below are historical
+and no longer active.
 Everything below is the strata-poly record: **do not re-add the submodule or rebuild
 the Dockerfile**, and poly-era specifics — the `strata-poly` unload endpoint, poly env
 vars, the borrowed-name trick — do not carry over to the upstream image.
@@ -937,8 +938,8 @@ Aliases are gone. Agents, Hermes, and opencode now reference models directly:
 | ~~`qwen3.6-35b`~~ (Q3_K_XL) | *deleted 2026-10-19 — lost the 2026-10-18 A/B on agentic task time and image OCR* | — |
 | ~~`lfm2.5-24b`~~ | *retired 2026-10-18 — replaced by `gemma-4-26b-a4b`; GGUF deleted* | — |
 | ~~`tiel-coder-35b`~~ | *retired 2026-10-18; GGUF deleted* | — |
-| `gemma-4-e2b` | laptop iGPU (Arc, 32K, Q4_K_M, f16 KV, `--reasoning off`, vision via mmproj) | **on request since 2026-12-04**: entry stays in llama-swap and LiteLLM, no Hermes role points at it; `ttl: 600`; LiteLLM fallback `→ hy4-flash` |
-| `lfm3-omni-2b` | laptop iGPU (Arc, 32K, Q8_0, f16 KV, `--reasoning off`, audio+vision projector) | **on request since 2026-12-04**: entry stays in llama-swap and LiteLLM (`lfm3-transcribe`), but no Hermes role points at it; `ttl: 600`; former aux roles went to `hy4-flash` (OpenCode Go) |
+| `gemma-4-e2b` | laptop iGPU (Arc, 32K, Q4_K_M, f16 KV, `--reasoning off`, vision via mmproj) | **on request since 2026-12-04**: entry stays in llama-swap only — removed from LiteLLM and all fallback chains that day; no Hermes role points at it; `ttl: 600` |
+| `lfm3-omni-2b` | laptop iGPU (Arc, 32K, Q8_0, f16 KV, `--reasoning off`, audio+vision projector) | **on request since 2026-12-04**: entry stays in llama-swap only — removed from LiteLLM (including `lfm3-transcribe`) that day; no Hermes role points at it; `ttl: 600`; former aux roles went to `hy4-flash` (OpenCode Go) |
 | `embeddinggemma-2` | laptop iGPU (Arc, 8K ctx, embeddings only) | embeddings |
 | `glm-5.3-flash` | **OpenCode Go** (`https://opencode.ai/inference/go/v1`), 1M/131K declared in full | cloud fallback for `qwen3.8-flash-next` on both machines; see [OpenCode Go entries](#opencode-go-entries--cloud-fallbacks-2026-10-22) |
 | `deepseek-v4.1-flash` | **OpenCode Go**, 1M/384K declared in full | second hop for `qwen3.8-flash-next` on both machines |
@@ -2367,13 +2368,12 @@ must be a **one-element list** holding the whole invocation:
 multi-element list makes bash run only its first token and silently drop the model path and
 flags. `exec` keeps `whisper-server` as PID 1 so signals reach it.
 
-**LiteLLM wiring.** The desktop config carries `whisper` → `model: openai/whisper-large-v3`,
-`api_base: http://whisper_cpp:9090/v1`, `mode: audio_transcription`, `timeout` and
-`stream_timeout` 2400; Hermes STT points `stt.openai.base_url` at
-`http://localhost:4000/v1` (model `whisper`) or calls `:8083` directly. Both gateways carry that same
-`whisper` name, so `~/.hermes/config.yaml` (`stt.openai.model: whisper`,
-`base_url: http://localhost:4000/v1`) needs no per-machine change.
-`podman restart litellm` after a config edit, as always.
+**LiteLLM wiring (updated 2026-12-04).** `whisper`, `lfm3-transcribe`, `gemma-4-e2b`,
+`lfm3-omni-2b` and laptop `inkling-2-mini-iq3_s` were removed from both gateway configs and
+their fallback chains. Both gateways now carry only `qwen3.8-flash-next`, `hy4-flash`,
+`deepseek-v4.1-flash`, `embeddinggemma-2` and `gemini-embedding-2`. Hermes STT calls
+`:8083/v1` directly (model `whisper`, keyless local URL); `stt.openai.api_key` was removed
+from both profiles. `podman restart litellm` after a yaml edit, as always.
 
 **`gemma-4-e2b` as STT — evaluated, not wired.** Gemma audio stayed a curiosity: 30 s
 per clip, worse WER on non-clean audio, OGG/Opus/m4a rejected, event-shaped transcription
@@ -2390,9 +2390,9 @@ transcript. **But long files fail:** a 3 min clip produced 411 words / ~37% WER 
 whisper-cpp's 563 words / ~9%; a 10 min clip produced 257 words / ~93% WER in 20 s
 against whisper-cpp's 1,866 words / ~8% in 198 s. Chunking 10 min into 20 x 30 s calls
 recovered 1,838 words / ~14% in 79 s, but Hermes' STT path has no chunking shim.
-Therefore `whisper` stays on `whisper_cpp`; `lfm3-transcribe` is an on-request deployment
-with `fallbacks: lfm3-transcribe → whisper` so unsupported containers and long recordings
-still land on whisper.cpp. Key points: `Knowledge_Nest/Agent/Configuration/STT.md`;
+Therefore `whisper` stays on `whisper_cpp` (Hermes calls `:8083/v1` directly since 2026-12-04);
+`lfm3-transcribe` and its `→ whisper` fallback were removed from LiteLLM that day, though LFM3
+is still loadable on request in llama-swap. Key points: `Knowledge_Nest/Agent/Configuration/STT.md`;
 full research note: `/var/home/dmitrii/Documents/Knowledge_Nest/Agent/Research/2026-12-04 LFM3-Omni-2B vs whisper.md`.
 
 `podman restart litellm` after a config edit, as always.
@@ -2457,6 +2457,11 @@ Direct model names only.
 > live in `~/.hermes/config.yaml` and `~/.config/opencode/opencode.json`, outside this
 > repo, and are part of the deferred laptop rewiring — see
 > [Strata on the desktop](#strata-on-the-desktop--promoted-2026-10-17).
+
+> **Updated 2026-12-04:** the bullets below are the 2026-10-26 state. `gemma-4-e2b`,
+> `lfm3-omni-2b` and `inkling-2-mini-iq3_s` no longer have gateway entries and no Hermes
+> role points at them; the small aux roles use `hy4-flash` via opencode-go, and STT calls
+> `:8083/v1` directly. `glm-5.3-flash` was also dropped from inext's pinned model list.
 
 - `model.default: qwen3.8-flash-next`, `delegation.model: qwen3.8-flash-next` (laptop,
   2026-10-26); the desktop's default is the same name. `tiel-coder-35b` is deprecated on

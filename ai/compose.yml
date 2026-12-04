@@ -172,13 +172,16 @@ services:
     stop_grace_period: 2m
     environment:
       - no_proxy=localhost,127.0.0.1
-      - MODEL=GSQ-RCO-IQ3_S
-      - FAMILY=inkling-2-mini
-      - MODEL_PATH=/models/inkling
+      - MODEL=UD-IQ4_XS
+      - FAMILY=qwen4-35b-a3b
+      - MODEL_PATH=/models/qwen4-35b-a3b-ud-iq4-xs
       - CONTEXT=524288
       - VISION=cpu
+      - KV=int8
       - DRAFTING=auto
       - PARALLEL=1
+      - STRATA_SET=ple-io=direct
+      - STRATA_RAM_KEEP_GIB=8
       - STRATA_ALLOWED_HOSTS=strata
       - API_KEY=sk-strata-hMg-yYcSKJUPs3rODHaNwHfbBXNwpzZt
 

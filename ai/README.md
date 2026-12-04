@@ -189,9 +189,10 @@ The laptop's default dGPU instance is now upstream Strata
 `FAMILY=inkling-2-mini`, `MODEL=GSQ-RCO-IQ3_S` and `MODEL_PATH=/models/inkling`.
 It serves the ISTA GSQ-RCO IQ3_S GGUF already on the box. The Strata Vision shard
 (`Inkling-2-Mini-Vision-v2.strata`) and DFlash 2 sidecar (`dflash2.safetensors`) are
-staged beside it, so `VISION=cpu` and `DRAFTING=auto` are on. The
-gateway name stays `inkling-2-mini-iq3_s` and routes to
-`http://strata:8080/v1` as `inkling-2-mini-gsq-rco-iq3_s`.
+staged beside it, so `VISION=cpu` and `DRAFTING=auto` are on.
+The gateway name was `inkling-2-mini-iq3_s` → `http://strata:8080/v1` as
+`inkling-2-mini-gsq-rco-iq3_s` until 2026-12-04, when that LiteLLM entry was removed;
+call `:8080` directly for Inkling now.
 
 `nvidia_llama_swap` with the `inkling-2-mini-iq3_s` llama.cpp entry is still
 available under the manual `--profile nvidia_llama_cpp`; it is not part of the
@@ -289,10 +290,11 @@ curl -s http://127.0.0.1:8083/v1/audio/transcriptions \
 `--convert` lets the server take compressed input (mp3 and friends) and convert it with
 ffmpeg inside the image; `response_format` also accepts `text`, `srt` and `vtt`.
 
-Both LiteLLM configs wire `whisper` to `http://whisper_cpp:9090/v1`
-(`mode: audio_transcription`, timeouts 2400), so Hermes STT can point `stt.openai.base_url`
-at `http://localhost:4000/v1` (model `whisper`) or call `:8083` directly. The laptop
-also carries `lfm3-transcribe` (`response_format: json`) with `→ whisper` fallback.
+**STT bypasses LiteLLM since 2026-12-04.** Both gateway configs dropped `whisper` and
+`lfm3-transcribe`; Hermes points `stt.openai.base_url` at `http://localhost:8083/v1`
+directly (model `whisper`, no API key — the standalone server accepts any model id).
+`whisper_cpp` still serves `whisper-server` on `:9090` inside the compose network; every
+client can call `:8083/v1/audio/transcriptions` directly.
 
 **Measured on the CPU (Core Ultra 9 285H, `-t 8`, warm):**
 
@@ -354,13 +356,14 @@ Direct names, no aliases. The laptop and the desktop serve different names — a
 | `gemma-4-26b-a4b` | laptop | llama-swap, RTX 5070, MTP, vision, 131K, N=27 | on-demand alternative (GPU vision, 35.0 t/s deep); nothing routes to it by default |
 | `gemma-4-e4b` | laptop | llama-swap, RTX 5070, MTP, 128K | on-demand fallback (fast, vision, audio); nothing routes to it by default |
 | `embeddinggemma-2` | laptop | llama-swap, Arc iGPU | embeddings |
-| `gemma-4-e2b` | laptop | llama-swap, Arc iGPU, 32K, Q4_K_M, `--reasoning off`, vision | on request only (`ttl: 600`); no Hermes role uses it since 2026-12-04; LiteLLM fallback `→ hy4-flash` |
-| `lfm3-omni-2b` | laptop | llama-swap, Arc iGPU, 32K, Q8_0, audio+vision | on request only (`ttl: 600`); no Hermes role uses it since 2026-12-04 (small roles went to `hy4-flash` on OpenCode Go); audio measured but not default STT (long files collapse) |
+| `gemma-4-e2b` | laptop | llama-swap, Arc iGPU, 32K, Q4_K_M, `--reasoning off`, vision | on request only (`ttl: 600`); no Hermes role uses it and no LiteLLM entry since 2026-12-04 |
+| `lfm3-omni-2b` | laptop | llama-swap, Arc iGPU, 32K, Q8_0, audio+vision | on request only (`ttl: 600`); no Hermes role and no LiteLLM entry since 2026-12-04 (small roles went to `hy4-flash` on OpenCode Go); audio measured but not default STT (long files collapse) |
+| `qwen4-35b-a3b` | laptop | Strata 0.2.26 q4-lite, RTX 5070 8GB + RAM offload, `UD-IQ4_XS`, 524288 ctx, `KV=int8`, engram shard on SSD, `VISION=cpu` with `mmproj-BF16.gguf`, MTP auto | **wired 2026-12-04, not started** — replaces Inkling 2 Mini in `strata_laptop`; gateway route is laptop-only |
 | `glm-5.3-flash` | **OpenCode Go** (cloud) | `https://opencode.ai/inference/go/v1`, capped 262K/32K | cloud fallback for `qwen3.8-flash-next` on both machines |
 | `deepseek-v4.1-flash` | **OpenCode Go** (cloud) | same endpoint, capped 262K/32K | second hop for `qwen3.8-flash-next` on both machines |
 | `mimo-v2.6-flash` | **OpenCode Go** (cloud) | same endpoint, capped 262K/32K | `web_extract` target, `gemma-4-e2b`'s fallback; cheapest Go model |
-| `whisper` | both | whisper.cpp (`whisper_cpp`), large-v3-turbo, CPU | default STT — no diarization |
-| `lfm3-transcribe` | laptop | LFM3-Omni-2B Q8_0, Arc iGPU | on-request STT; falls back to `whisper` (M4A/Opus, long files) |
+| `whisper` | both | whisper.cpp (`whisper_cpp`), large-v3-turbo, CPU | default STT via `:8083/v1` (no gateway entry since 2026-12-04) — no diarization |
+| `lfm3-transcribe` | laptop | LFM3-Omni-2B Q8_0, Arc iGPU | **removed from LiteLLM 2026-12-04**; LFM3 still loadable on request in llama-swap, not default STT |
 
 Both LiteLLM configs carry the three OpenCode Go entries; the desktop's LiteLLM serves
 `qwen3.8-flash-next` locally plus the Go entries — the cloud Anthropic/Gemini entries were
@@ -494,7 +497,7 @@ is :4000 on both machines).
 | `llama-swap-nvidia.yaml` | laptop primary GPU |
 | `llama-swap-intel.yaml` | laptop secondary GPU (iGPU) |
 | `litellm-config.laptop.yaml` | laptop gateway: local + remote model names |
-| `litellm-config.desktop.yaml` | desktop gateway: `qwen3.8-flash-next` → Strata, plus `whisper` |
+| `litellm-config.desktop.yaml` | desktop gateway: `qwen3.8-flash-next` → Strata, Go fallbacks + embeddings; no STT entry since 2026-12-04 |
 | `Strata/` | git submodule — the desktop inference engine (pinned release tag) |
 | `whisper.yml`, `Containerfile.whisper_intel`, `Containerfile.whisper_nvidia`, `Whisper-Pro-ASR/`, `whisper.env` | **retired 2026-12-04** — the old whisper-pro-asr stack; not deployed |
 | `litellm.env` | secrets (gitignored) |
