@@ -50,9 +50,8 @@ model_list:
 
   - model_name: whisper
     litellm_params:
-      model: openai/gemma-4-e2b
-      api_base: http://llama_swap_intel:8080/v1
-      response_format: json
+      model: openai/whisper-large-v3
+      api_base: http://whisper_cpp:9090/v1
       api_key: sk-no-key-required
       timeout: 2400
       stream_timeout: 2400

@@ -63,8 +63,8 @@ box on fallback.
 ## Architecture
 
 Two machines. The laptop's `laptop` profile runs the Arc iGPU llama-swap, LiteLLM and
-**one resident strata-poly process**; laptop STT is `gemma-4-e2b` on that iGPU through the
-LiteLLM `whisper` name (2026-12-04); the RTX 5070 llama-swap is manual (`--profile
+**one resident strata-poly process**; STT is `whisper_cpp` on the CPU on both
+machines; the RTX 5070 llama-swap is manual (`--profile
 nvidia_llama_cpp`) since 2026-10-20. The desktop runs one resident Strata process:
 `server_home` (5070 Ti, CUDA) or `server_work` (7900 XTX, HIP, plus `whisper_cpp` on the CPU).
 The two desktop profiles are **mutually exclusive** — both own container `strata` and port
@@ -540,8 +540,9 @@ reduces reasoning to ~83 chars for tool/quality tests.
 llama.cpp puts it in `usage`. Fixed `timings()` to merge `usage` fields. Replaced
 anti-thinking system messages with `chat_template_kwargs` for `reasoning_effort: "low"`.
 
-Host ports: **8081 primary GPU (llama-swap), 8082 secondary (Arc iGPU, laptop STT via
-`gemma-4-e2b`), 8080 strata-poly** on the laptop; **8083 whisper.cpp is desktop-only**; the desktop's **Strata is on 8080** (no Open WebUI
+Host ports: **8081 primary GPU (llama-swap), 8082 secondary (Arc iGPU),
+8080 strata-poly** on the laptop; **8083 whisper.cpp STT (CPU)** on both machines; the
+desktop's **Strata is on 8080** (no Open WebUI
 anywhere since 2026-10-17). Both machines run their gateway on 4000, and both run their
 resident Strata container as `strata` on 8080 — they are separate hosts, so neither the
 port, the name, nor the `/var/mnt/data/llama/strata` path conflicts.
@@ -2295,8 +2296,7 @@ and in Hermes all along (see [The tiny tier](#the-tiny-tier-arc-igpu)).
 - **Bandwidth-bound, and that is why MTP loses here.** The device has no batching slack for
   speculative verification to exploit — the opposite of the CPU-offloaded dGPU.
 
-**Intel iGPU — whisper ASR retired (2026-12-04).** Laptop STT is `gemma-4-e2b` on port
-8082; `whisper_cpp` is desktop-only on 8083 (see
+**Intel iGPU — whisper ASR retired (2026-12-04).** Port 8083 is `whisper_cpp` (see
 [Whisper STT — whisper.cpp](#whisper-stt--whispercpp-2026-12-04)). The locally built
 whisper-pro-asr stack is retired with it: `ai/Whisper-Pro-ASR` (submodule),
 `ai/Containerfile.whisper_intel` (4.7 GB, iGPU large-v3-turbo + OpenVINO IR + CPU
@@ -2326,7 +2326,7 @@ it removes the GPU-residency conflict on every machine — including the desktop
 
 | | |
 |---|---|
-| service / profiles | `whisper_cpp` in `ai/compose.yml` — `server_home`, `server_work` only (desktop) |
+| service / profiles | `whisper_cpp` in `ai/compose.yml` — `laptop`, `server_home`, `server_work` |
 | image | `ghcr.io/ggml-org/whisper.cpp:main` (1.15 GB) |
 | container / port | `whisper_cpp`, host 8083 → container 9090 |
 | model | `${LLAMA_MODELS_DIR}/whisper/ggml-large-v3-turbo.bin` (1.62 GB), `:z,ro` at `/models` |
@@ -2358,15 +2358,24 @@ flags. `exec` keeps `whisper-server` as PID 1 so signals reach it.
 **LiteLLM wiring.** The desktop config carries `whisper` → `model: openai/whisper-large-v3`,
 `api_base: http://whisper_cpp:9090/v1`, `mode: audio_transcription`, `timeout` and
 `stream_timeout` 2400; Hermes STT points `stt.openai.base_url` at
-`http://localhost:4000/v1` (model `whisper`) or calls `:8083` directly. The laptop config
-keeps the same `whisper` name but routes it to `model: openai/gemma-4-e2b`,
-`api_base: http://llama_swap_intel:8080/v1` — `whisper_cpp` is not in the `laptop` profile
-since 2026-12-04. The `response_format: json` override is required here: LiteLLM's transform
-layer otherwise injects `verbose_json`, which llama-server rejects. It is scoped to this
-deployment only; chat requests use the separate `gemma-4-e2b` entry and are unaffected.
-Gemma audio is fast (~2.3 s / 10 s clip) but limited to 30 s per clip;
-measured WER 0% on clean human speech vs 21-27% on a 48 s synthetic voice (whisper ~4%,
-spelling variants only). Chunking fixes duration, not accuracy. Research note in the vault:
+`http://localhost:4000/v1` (model `whisper`) or calls `:8083` directly. Both gateways carry that same
+`whisper` name, so `~/.hermes/config.yaml` (`stt.openai.model: whisper`,
+`base_url: http://localhost:4000/v1`) needs no per-machine change.
+`podman restart litellm` after a config edit, as always.
+
+**`gemma-4-e2b` as STT — evaluated, deliberately not wired (2026-12-04).** The iGPU model
+already carries audio (the e2b mmproj holds the ~300M audio encoder), and llama-swap answers
+`POST /v1/audio/transcriptions` for it. Measured: 2.3 s per 10 s clip (whisper 6.5 s), 0% WER
+on clean human speech, ~2.0 s warm through the gateway. Kept off because: 30 s of audio per
+clip (chunking fixes duration, not accuracy); 21-27% WER on a 48 s synthetic voice where
+whisper read 4% (spelling variants only); OGG/Opus voice notes and m4a are rejected
+(`Failed to load image or audio file`), while whisper's `--convert` accepts them; and
+LiteLLM needs `response_format: json` on that entry, since its transform layer otherwise
+sends `verbose_json` and llama-server refuses it. Enabling it is a two-line change: point the
+laptop `whisper` entry at `model: openai/gemma-4-e2b` /
+`api_base: http://llama_swap_intel:8080/v1`, add `response_format: json`, keep `whisper_cpp`
+in the profile for the containers that need the long-file path. Key points, caveats and
+sources: `/var/home/dmitrii/Documents/Knowledge_Nest/Agent/Configuration/STT.md` and
 `/var/home/dmitrii/Documents/Knowledge_Nest/Agent/Research/2026-12-04 gemma-4-audio-vs-whisper.md`.
 `podman restart litellm` after a config edit, as always.
 

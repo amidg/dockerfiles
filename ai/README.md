@@ -46,8 +46,8 @@ curl -s localhost:4000/health/liveliness
 | `localhost:4000/v1` | LiteLLM gateway — **point agents here** |
 | `localhost:4000/ui` | admin (log in with `LITELLM_MASTER_KEY`) |
 | `localhost:8081` | laptop primary GPU (RTX 5070), direct to llama-swap — manual `--profile nvidia_llama_cpp` only |
-| `localhost:8082` | laptop Arc iGPU (llama-swap) — `gemma-4-e2b` (vision, embeddings, and laptop STT via LiteLLM `whisper`) |
-| `localhost:8083` | whisper.cpp STT (`whisper_cpp`, CPU, desktop `server_*` only; no diarization) |
+| `localhost:8082` | laptop Arc iGPU (llama-swap) — `gemma-4-e2b` (vision, embeddings) |
+| `localhost:8083` | whisper.cpp STT (`whisper_cpp`, CPU, in every profile; no diarization) |
 | `localhost:8080` | Strata: desktop (5070 Ti in `server_home`, 7900 XTX in `server_work`) or laptop (RTX 5070, `laptop` profile) — API key required |
 
 Secrets in `ai/litellm.env`, models in `$LLAMA_MODELS_DIR`.
@@ -250,23 +250,23 @@ history (the `ai/plans/strata-laptop-tiel.md` runbook was removed 2026-12-04).
 
 ## Whisper ASR (whisper.cpp, CPU)
 
-Desktop speech-to-text is one off-the-shelf container running **whisper.cpp**'s
+Local speech-to-text is one off-the-shelf container running **whisper.cpp**'s
 `whisper-server` on the **CPU**, with **large-v3-turbo**. No local build, no submodule, no
-diarization. Service `whisper_cpp` in `ai/compose.yml`, profiles `server_home` and
-`server_work` — desktop only. The laptop uses `gemma-4-e2b` for audio (below). Container
+diarization. Service `whisper_cpp` in `ai/compose.yml`, profiles `laptop`, `server_home`
+and `server_work` — it runs on both machines and in both desktop profiles. Container
 `whisper_cpp`, host `:8083` → container `:9090`.
 
 | | |
 |---|---|
 | image | `ghcr.io/ggml-org/whisper.cpp:main` (**1.15 GB**, off-the-shelf) |
-| service / profiles | `whisper_cpp` — `server_home`, `server_work` (desktop only) |
+| service / profiles | `whisper_cpp` — `laptop`, `server_home`, `server_work` |
 | model | `$LLAMA_MODELS_DIR/whisper/ggml-large-v3-turbo.bin` (**1.62 GB**), mounted `:z,ro` at `/models` |
 | command | `whisper-server -t 8 -m /models/ggml-large-v3-turbo.bin --host 0.0.0.0 --port 9090 --request-path /v1/audio --inference-path /transcriptions --convert` |
 | API | `POST /v1/audio/transcriptions` on host `:8083` |
 
 ```bash
 export LLAMA_MODELS_DIR=/var/mnt/data/llama/models
-podman-compose -f ai/compose.yml --profile server_home up -d whisper_cpp
+podman-compose -f ai/compose.yml --profile laptop up -d whisper_cpp
 ```
 
 On the desktop use `--profile server_home` or `--profile server_work`; `ai/server_start.sh`
@@ -289,11 +289,9 @@ curl -s http://127.0.0.1:8083/v1/audio/transcriptions \
 `--convert` lets the server take compressed input (mp3 and friends) and convert it with
 ffmpeg inside the image; `response_format` also accepts `text`, `srt` and `vtt`.
 
-The desktop config wires `whisper` to `http://whisper_cpp:9090/v1`
+Both LiteLLM configs wire `whisper` to `http://whisper_cpp:9090/v1`
 (`mode: audio_transcription`, timeouts 2400), so Hermes STT can point `stt.openai.base_url`
-at `http://localhost:4000/v1` (model `whisper`) or call `:8083` directly. The laptop config
-wires the same `whisper` name to `gemma-4-e2b` in llama-swap on :8082 instead, with
-`response_format: json` — LiteLLM otherwise sends `verbose_json`, which llama-server rejects.
+at `http://localhost:4000/v1` (model `whisper`) or call `:8083` directly.
 
 **Measured on the CPU (Core Ultra 9 285H, `-t 8`, warm):**
 
@@ -308,13 +306,11 @@ wires the same `whisper` name to `gemma-4-e2b` in llama-swap on :8082 instead, w
 recordings that need speakers still go through the sherpa-onnx path in Hermes; do not
 promise diarization from this service.
 
-**Desktop STT is CPU-only.** The `server_work` profile no longer gives the 5070 Ti to
-whisper: the card is free for other work and transcription runs on the CPU alongside Strata.
-The laptop keeps audio on `gemma-4-e2b` (Arc iGPU, via llama-swap and the LiteLLM `whisper`
-name): ~2.3 s per 10 s clip, but 30 s max per clip. Measured WER was 0% on clean human
-speech and 21-27% on a 48 s synthetic voice, versus whisper's ~4% (spelling variants only) —
-chunking fixes duration, not accuracy. Full research note in the Obsidian vault:
-`/var/home/dmitrii/Documents/Knowledge_Nest/Agent/Research/2026-12-04 gemma-4-audio-vs-whisper.md`.
+**STT is CPU-only on every machine.** The desktop's `server_work` profile no longer gives
+the 5070 Ti to whisper: the card is free for other work and transcription runs on the CPU
+alongside Strata. `gemma-4-e2b` can transcribe on the iGPU (2.3 s per 10 s clip) but is
+**not wired for STT** — 30 s per clip, worse WER on non-clean audio, and it rejects
+OGG/Opus/m4a. Key points: `Knowledge_Nest/Agent/Configuration/STT.md`.
 
 **Retired 2026-12-04: `whisper-pro-asr`, and the Intel SYCL variant.** The old stack —
 submodule `ai/Whisper-Pro-ASR`, `ai/Containerfile.whisper_intel` (4.7 GB),
@@ -356,11 +352,11 @@ Direct names, no aliases. The laptop and the desktop serve different names — a
 | `gemma-4-26b-a4b` | laptop | llama-swap, RTX 5070, MTP, vision, 131K, N=27 | on-demand alternative (GPU vision, 35.0 t/s deep); nothing routes to it by default |
 | `gemma-4-e4b` | laptop | llama-swap, RTX 5070, MTP, 128K | on-demand fallback (fast, vision, audio); nothing routes to it by default |
 | `embeddinggemma-2` | laptop | llama-swap, Arc iGPU | embeddings |
-| `gemma-4-e2b` | laptop | llama-swap, Arc iGPU, 32K, Q4_K_M, `--reasoning off`, vision | titles, vision, TTS tags, laptop STT (`whisper` entry) — live on the iGPU group; LiteLLM fallback `→ mimo-v2.6-flash` |
+| `gemma-4-e2b` | laptop | llama-swap, Arc iGPU, 32K, Q4_K_M, `--reasoning off`, vision | titles, vision, TTS tags (audio STT evaluated, not wired) — live on the iGPU group; LiteLLM fallback `→ mimo-v2.6-flash` |
 | `glm-5.3-flash` | **OpenCode Go** (cloud) | `https://opencode.ai/inference/go/v1`, capped 262K/32K | cloud fallback for `qwen3.8-flash-next` on both machines |
 | `deepseek-v4.1-flash` | **OpenCode Go** (cloud) | same endpoint, capped 262K/32K | second hop for `qwen3.8-flash-next` on both machines |
 | `mimo-v2.6-flash` | **OpenCode Go** (cloud) | same endpoint, capped 262K/32K | `web_extract` target, `gemma-4-e2b`'s fallback; cheapest Go model |
-| `whisper` | desktop | whisper.cpp (`whisper_cpp`), large-v3-turbo, CPU | STT — no diarization |
+| `whisper` | both | whisper.cpp (`whisper_cpp`), large-v3-turbo, CPU | STT — no diarization |
 
 Both LiteLLM configs carry the three OpenCode Go entries; the desktop's LiteLLM serves
 `qwen3.8-flash-next` locally plus the Go entries — the cloud Anthropic/Gemini entries were
@@ -380,7 +376,7 @@ curl -s localhost:4000/v1/chat/completions \
 | RTX 5070 8GB | 8080 | `strata-poly` → `tiel-coder-35b` (resident, 131K, UD-Q3_K_XL, vision on CPU) | direct-only since 2026-10-26; the model is deprecated and no longer gateway-routed |
 | RTX 5070 8GB | 8081 | llama-swap: `tiel-coder-35b` (MTP, vision on CPU, 131K, ttl 0 — **manual fallback**), `gemma-4-26b-a4b` (MTP, vision, 131K, on-demand), `gemma-4-e4b` (MTP, vision, 128K, on-demand) | the llama.cpp tier; everything the user waits on while strata-poly is unloaded |
 | Arc Pro iGPU | 8082 | `embeddinggemma-2` (embeddings) | embeddings |
-| Arc Pro iGPU | 8082 | `gemma-4-e2b` (llama-swap) | laptop STT, max 30 s per clip |
+| CPU | 8083 | `large-v3-turbo` (whisper.cpp, `whisper_cpp`) | STT — CPU, no diarization |
 
 Only **one** dGPU engine is resident at a time: strata-poly holds the card until
 `POST :8080/api/models/unload`, and any llama-swap load evicts everything else (~15-30s
@@ -490,10 +486,10 @@ is :4000 on both machines).
 
 | file | what |
 |---|---|
-| `compose.yml` | compose: laptop llama-swap instances, desktop Strata, `whisper_cpp` (`server_*` only), LiteLLM, postgres |
+| `compose.yml` | compose: laptop llama-swap instances, desktop Strata, `whisper_cpp`, LiteLLM, postgres |
 | `llama-swap-nvidia.yaml` | laptop primary GPU |
 | `llama-swap-intel.yaml` | laptop secondary GPU (iGPU) |
-| `litellm-config.laptop.yaml` | laptop gateway: `whisper` → `gemma-4-e2b` on llama-swap, plus local + remote model names |
+| `litellm-config.laptop.yaml` | laptop gateway: local + remote model names |
 | `litellm-config.desktop.yaml` | desktop gateway: `qwen3.8-flash-next` → Strata, plus `whisper` |
 | `Strata/` | git submodule — the desktop inference engine (pinned release tag) |
 | `whisper.yml`, `Containerfile.whisper_intel`, `Containerfile.whisper_nvidia`, `Whisper-Pro-ASR/`, `whisper.env` | **retired 2026-12-04** — the old whisper-pro-asr stack; not deployed |
