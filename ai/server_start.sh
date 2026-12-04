@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # server_start.sh home|work — the two Strata profiles are mutually exclusive: everything comes
-# down first. home = Strata on the 5070 Ti; work = Strata on the 7900 XTX (HIP) + whisper on
-# the 5070 Ti.
+# down first. home = Strata on the 5070 Ti; work = Strata on the 7900 XTX (HIP).
+# whisper_cpp is CPU-only and runs in both profiles.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
@@ -12,10 +12,6 @@ case "${1:-}" in
 esac
 
 podman-compose -f llama-cpp.yml down
-podman-compose -f whisper.yml down || true
 podman-compose -f llama-cpp.yml --profile "$profile" up -d
-#if [ "$profile" = server_work ]; then
-#  podman-compose -f whisper.yml --profile server_work up -d
-#fi
 # a recreated strata comes back on a new container IP and litellm keeps the old one cached
 podman restart litellm_server

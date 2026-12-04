@@ -32,12 +32,22 @@ and `config.desktop.yaml` are gone, and `task deploy` no longer links a config. 
 in `~/.hermes/secrets.env`; `.env` and `profiles/inext/.env` are symlinks to it, and
 `ai/litellm.env` is an untracked symlink in the public repo.
 
+**LiteLLM and Postgres credentials live in `ai/litellm.env` only (2026-12-04).** It now carries
+`DATABASE_URL` with the real `POSTGRES_PASSWORD`, and both `postgres` and `base_litellm` in
+`ai/llama-cpp.yml` load it via `env_file`. Compose interpolation must never build
+`DATABASE_URL` or set the Postgres password from `${POSTGRES_PASSWORD:-litellm}` — compose does
+not read `env_file` for interpolation, so a plain `podman-compose up -d` baked the 7-character
+default into the URL while the existing Postgres volume kept the 64-character secret. Result:
+Prisma migration died on password auth and `litellm` exited 2, taking :4000 down. Verified after
+the fix: both containers recreated from litellm.env, zero auth failures, `/v1/models` 200 with
+all 7 entries.
+
 ## Architecture
 
 Two machines. The laptop's `laptop` profile runs the Arc iGPU llama-swap, LiteLLM and **one
 resident strata-poly process**; the RTX 5070 llama-swap is manual (`--profile
 nvidia_llama_cpp`) since 2026-10-20. The desktop runs one resident Strata process:
-`server_home` (5070 Ti, CUDA) or `server_work` (7900 XTX, HIP, plus whisper on the 5070 Ti).
+`server_home` (5070 Ti, CUDA) or `server_work` (7900 XTX, HIP, plus `whisper_cpp` on the CPU).
 The two desktop profiles are **mutually exclusive** — both own container `strata` and port
 8080 — and `ai/server_start.sh home|work` brings both stacks down before starting one.
 Each advertises only what its device can run.
@@ -47,7 +57,7 @@ Each advertises only what its device can run.
 | `llama-swap-nvidia.yaml` | `llama_swap_nvidia` | RTX 5070 8GB (laptop) | 8081 | `gemma-4-26b-a4b` (MTP, vision + mmproj, 131K, N=27, on-demand), `gemma-4-e4b` (MTP, vision, 128K, qat, q8_0 KV, on-demand fallback) — **not in the `laptop` profile since 2026-10-20; start with `--profile nvidia_llama_cpp`**; `tiel-coder-35b` removed 2026-12-03 |
 | `llama-swap-intel.yaml` | `llama_swap_intel` | Arc Pro iGPU (laptop) | 8082 | `embeddinggemma-2` (embeddings only), `gemma-4-e2b` (Q4_K_M, 32K, f16 KV, `--reasoning off`, mmproj, ttl 0, resident in the `igpu` group) — **live again since 2026-10-22**, see [The tiny tier](#the-tiny-tier-arc-igpu) |
 | `ai/Strata` (submodule) | `strata` | 5070 Ti 16GB (desktop) — `server_home` | 8080 | `qwen3.8-flash-next` (**Swift 1.5 IQ2_XS, Strata**, 512K, `k8v4` KV, vision on CPU, arena pinned 40 of 96GB RAM) |
-| `ghcr.io/niko1221/strata:0.2.21-rocm-gfx110x` (upstream, engine 0.1.67) | `strata` (compose service key `strata_hip`) | 7900 XTX 24GB (desktop) — `server_work`, HIP gfx1100, 20GB VRAM cap | 8080 | the same `qwen3.8-flash-next` weights/config (Swift 1.5 IQ3_S), own data dir `/var/mnt/data/llama/strata-hip`; `whisper_nvda` (CUDA) runs on the 5070 Ti beside it |
+| `ghcr.io/niko1221/strata:0.2.21-rocm-gfx110x` (upstream, engine 0.1.67) | `strata` (compose service key `strata_hip`) | 7900 XTX 24GB (desktop) — `server_work`, HIP gfx1100, 20GB VRAM cap | 8080 | the same `qwen3.8-flash-next` weights/config (Swift 1.5 IQ3_S), own data dir `/var/mnt/data/llama/strata-hip`; `whisper_cpp` (CPU) runs beside it |
 | `ghcr.io/niko1221/strata:latest-cuda13` (upstream image) | `strata` (compose service key `strata_laptop`) | RTX 5070 8GB (laptop) | 8080 | **Inkling 2 Mini** (ISTA GSQ-RCO IQ3_S, `FAMILY=inkling-2-mini MODEL=GSQ-RCO-IQ3_S MODEL_PATH=/models/inkling`, 524288 ctx, vision on CPU, `DRAFTING=auto`) — **PolyStrata removed 2026-12-03; Tiel retired 2026-11-30** |
 
 ## Strata on the desktop — promoted 2026-10-17, Swift 1.5 weights 2026-10-18
@@ -61,7 +71,7 @@ pinned to a release tag; built by `podman-compose -f ai/llama-cpp.yml --profile 
 | | |
 |---|---|
 | GPU (`server_home`) | 5070 Ti 16GB — that container is CUDA-only (`FROM nvidia/cuda:13.0.0`) |
-| GPU (`server_work`) | 7900 XTX 24GB, HIP `gfx1100` (`ghcr.io/niko1221/strata:0.2.21-rocm-gfx110x` (published image; local Dockerfile removed)), **20GB cap** via `VRAM_RESERVE_MIB=4096` — 4GB stay free for the desktop the card drives. Mixed HIP+CUDA in one Strata run remains unsupported upstream, so the 5070 Ti runs whisper, never the LLM, in this profile |
+| GPU (`server_work`) | 7900 XTX 24GB, HIP `gfx1100` (`ghcr.io/niko1221/strata:0.2.21-rocm-gfx110x` (published image; local Dockerfile removed)), **20GB cap** via `VRAM_RESERVE_MIB=4096` — 4GB stay free for the desktop the card drives. Mixed HIP+CUDA in one Strata run remains unsupported upstream, so the 5070 Ti never runs the LLM in this profile; STT is CPU-only (`whisper_cpp`) in both desktop profiles |
 | RAM | `STRATA_ARENA_PIN_GIB=40` of 96GB quad-channel in both profiles — **40GB is the maximum**; 48GB only for the documented worst case below. The arena is page-locked, so `ulimits.memlock: -1` is mandatory |
 | SSD | `server_home`: `/var/mnt/data/llama/strata` → `/data` (n-gram table, MTP draft, pack, config). `server_work`: the same set under `/var/mnt/data/llama/strata-hip` — the config filename is family+model (`strata-swift-iq2_xs.json`), so a shared dir would hand the 16GB card the work card's 4096 MiB reserve |
 | context / KV / vision | `524288` / `k8v4` / **`cpu`** (YaRN ×2; upstream auto-selects it past the trained 262144) (the HIP image builds only the CPU encoder; upstream has no HIP GPU encoder) |
@@ -188,12 +198,12 @@ dropping the reserve.
 - **`STRATA_ARENA_PIN_GIB=40` stays** (same 96GB host). If ROCm's pinned-page handling
   starts producing `verify: timed out` (#750), the documented first step is
   `HSA_USERPTR_FOR_PAGED_MEM: 0` in the config env, not a settings rethink.
-- **Whisper runs on the 5070 Ti in this profile** (`whisper_nvda` gains the `server_work`
-  profile). Lightweight and CUDA-only, so it fits upstream's "no mixed vendor in one run"
-  rule. Whisper on the AMD side is deliberately out of scope.
-- **`litellm_server` serves both profiles** (one config, one :4000); the `whisper` entry it
-  now carries is **dead under `server_home`** — accepted, because the profiles are switched
-  by hand with `ai/server_start.sh home|work`, and a stale audio model fails loudly.
+- **`whisper_cpp` runs on the CPU in this profile** (2026-12-04). The old CUDA
+  `whisper_nvda` service is gone; STT is `ghcr.io/ggml-org/whisper.cpp:main` with `-t 8` on
+  the Core Ultra 9 285H, so the 5070 Ti is no longer withheld from other work for whisper.
+  See [Whisper STT — whisper.cpp](#whisper-stt--whispercpp-2026-12-04).
+- **`litellm_server` serves both profiles** (one config, one :4000); the `whisper` entry is
+  live under both, because `whisper_cpp` is CPU-only and part of both profiles.
 - **First boot is a debugging session until proven on the box.** The image builds here but
   the HIP engine + Tuning + podman device wiring (`base_amdgpu`: `/dev/kfd`, `/dev/dri`,
   `ipc: host`) has never run in this repo. Check: `podman logs strata | head -50` names
@@ -511,7 +521,7 @@ reduces reasoning to ~83 chars for tool/quality tests.
 llama.cpp puts it in `usage`. Fixed `timings()` to merge `usage` fields. Replaced
 anti-thinking system messages with `chat_template_kwargs` for `reasoning_effort: "low"`.
 
-Host ports: **8081 primary GPU (llama-swap), 8082 secondary, 8083 whisper (Intel iGPU),
+Host ports: **8081 primary GPU (llama-swap), 8082 secondary, 8083 whisper.cpp STT (CPU),
 8080 strata-poly** on the laptop; the desktop's **Strata is on 8080** (no Open WebUI
 anywhere since 2026-10-17). Both machines run their gateway on 4000, and both run their
 resident Strata container as `strata` on 8080 — they are separate hosts, so neither the
@@ -1059,7 +1069,7 @@ the same session.** Ratios have been stable across every repetition.
 | RTX 5070 | `gemma-4-e4b` *(MTP, vision, 128K, qat, q8_0 KV)* | **3114 t/s** | **134.8 t/s** (143.5 shallow), acc 50%/66% | ~7432 MiB |
 | Arc iGPU | `gemma-4-e2b` **(live, iGPU group resident)** | 713 t/s | 14.4 t/s (17.4 shallow) | ~3.5 GB RAM |
 | Arc iGPU | `embeddinggemma-2` | embeddings only | — | ~3.5 GB RAM |
-| Arc iGPU | `large-v3-turbo-fp16` (ASR, not an LLM) | — | ~4.4 s / 60 s clip | RAM |
+| CPU | whisper.cpp `large-v3-turbo` (ASR, not an LLM) | — | 18.5-20.6 s / 60 s clip, `-t 8` | host RAM |
 
 ### Decode is two numbers, and mixing them wastes days
 
@@ -1461,7 +1471,8 @@ header + 870 MB tail) plus the current file's body reconstructs it byte-for-byte
   is coding quality, which `llmbench` does not measure — its measured costs are real:
   −15% deep vs qwen, −50% prefill and 2.2x RSS vs LFM2.5, and 55% vs 78% draft acceptance.
 - **The earlier 3-way figures were invalidated by two unrelated interference sources:**
-  (a) a runaway `python3` worker in `whisper_server` (`whisper-pro-asr:full`) at 316-381% CPU
+  (a) a runaway `python3` worker in `whisper_server` (`whisper-pro-asr:full`, the stack
+  retired 2026-12-04) at 316-381% CPU
   and ~200 MB/s of reads — plain `podman stop` does not stick there, `restart: unless-stopped`
   relaunches it; (b) **interleaving three ~20 GB GGUFs** on this 62 GB box with zram 8/8 full —
   every swap re-reads 13-23 GB and kernel reclaim throttles the decode that follows. Under
@@ -2265,121 +2276,82 @@ and in Hermes all along (see [The tiny tier](#the-tiny-tier-arc-igpu)).
 - **Bandwidth-bound, and that is why MTP loses here.** The device has no batching slack for
   speculative verification to exploit — the opposite of the CPU-offloaded dGPU.
 
-**Intel iGPU — whisper ASR now, not an LLM.** The experimental `intel_npu_llama_cpp`
-profile and its OpenVINO `llama-server` (`Qwen3-1.7B`, 0.61 t/s decode, port 8083) are
-**gone**. Port 8083 now serves **large-v3-turbo on the iGPU** through a locally built
-whisper-pro-asr, with speaker diarization. The old NPU `intel_npu_whisper` service and the
-`ventura8/whisper-pro-asr:intel` image it pulled are retired (2026-10-19).
+**Intel iGPU — whisper ASR retired (2026-12-04).** Port 8083 is `whisper_cpp` now (see
+[Whisper STT — whisper.cpp](#whisper-stt--whispercpp-2026-12-04)). The locally built
+whisper-pro-asr stack is retired with it: `ai/Whisper-Pro-ASR` (submodule),
+`ai/Containerfile.whisper_intel` (4.7 GB, iGPU large-v3-turbo + OpenVINO IR + CPU
+WhisperX/PyAnnote), `ai/Containerfile.whisper_nvidia` (10.9 GB, CUDA large-v3 fp16 + GPU
+diarization), `ai/whisper.yml`, `ai/whisper.env` (`DIARIZATION_HF_TOKEN`) and the
+`whisper_model_cache` / `whisper-openvino` weights. Git history retains all of it; do not
+rebuild it. The iGPU measured 4.4 s per 60 s clip and the 5070 Laptop measured 8:41 for a
+37-minute file with diarization — those are history, not a current option.
 
-- **Why the iGPU, not the NPU.** `small-int4` on the NPU measured 4.8 s per 60 s clip;
-  `large-v3-turbo` on the iGPU measured 4.4 s and is far more accurate (turbo is a distilled
-  large-v3, not a 4-bit small model). The NPU also recompiles turbo for ~179 s on every cold
-  load and never caches the blob, so the iGPU wins on both axes. Its `ASR_DEVICE=GPU` path
-  needs no gate workaround.
-- **The NPU gate still exists and is still wrong.** whisper-pro-asr refuses the NPU unless
-  the OpenVINO IR has static input shapes, and *every* optimum Whisper export is dynamic.
-  On OpenVINO 2026.3.1 the NPU executes those IRs fine, so `VERIFY_RUNTIME=false` stays in
-  the env for the NPU-capable paths (`ASR_PREPROCESS_DEVICE=NPU`, optional UVR). That flag
-  only skips the probe, the NPU warm-up, and a startup ONNX-diagnostics log — it also
-  disables the safety check, so a broken NPU/driver there has no automatic CPU fallback.
-- **The image is local, not pulled.** `ai/Containerfile.whisper_intel` builds upstream
-  `ventura8/Whisper-Pro-ASR` **v1.5.0** (submodule `ai/Whisper-Pro-ASR`, pinned `e5a8a18`)
-  as `localhost/whisper-pro-asr:intel-whisperx`: their `intel` target plus the `whisperx-libs`
-  stage and `WHISPERX_LIB_PATH`, **without** the CUDA/ROCm stages or the NVIDIA/AMD ONNX
-  Runtime wheels. That is **4.7 GB on disk (measured)** instead of their `full` target's
-  ~29.8 GB, and it is a superset of the old `intel` image (3.5 GB, no diarization). Re-diff
-  `Containerfile.whisper_intel` against the
-  upstream Dockerfile before bumping the submodule — stages cannot be imported across files,
-  so the file is a deliberate copy, not an overlay.
-- **Weights come from the existing OpenVINO IR.** `$LLAMA_MODELS_DIR/whisper-openvino` is
-  mounted read-only to `/app/system_models/whisper-openvino` (`OV_MODEL_BAKED`, preferred
-  over the `/models/whisper-openvino` legacy path). It is the large-v3-turbo fp16 export
-  measured above; with no mount, provisioning downloads its default OpenVINO large-v3
-  (non-turbo) into the `whisper_model_cache` volume.
-- **Diarization needs `DIARIZATION_HF_TOKEN`** in `ai/whisper.env` (gitignored, mounted by
-  the service; the account must have accepted the three gated pyannote repos named in that
-  file's header). Missing token = graceful plain transcription. WhisperX/PyAnnote run on the
-  **CPU torch build** in this image — the ASR is on the iGPU, diarization is not; if it ever
-  becomes the bottleneck, upstream's `install_xpu_torch.sh` path is the escape hatch (+~6 GB).
-- **Diarization is CPU-only and slowly linear in duration — do not run it on long files
-  (measured 2026-10-20).** `_get_whisperx_device()` maps every non-CUDA unit to `cpu`, and
-  this image ships CPU torch, so the iGPU accelerates ASR only. On the 26-minute
-  `Video_2026-10-15_18-04-14.mkv`: ASR **117.6 s** (11.9× realtime), wav2vec2 alignment
-  **70 s**, then pyannote `speaker-diarization-community-1` ran **>15 min without finishing**
-  and was killed — the worker sat at **~345% CPU (~3.5 cores)** the whole time, i.e. roughly
-  0.4-0.5× realtime. Budget about a minute of diarization per two minutes of audio, plus
-  alignment. Three traps: (a) a client disconnect does **not** cancel the server-side worker —
-  two killed curl runs left it burning CPU for 15+ minutes; (b) SIGTERM did not stop it either,
-  the container needed SIGKILL (`podman restart`); (c) whisperx 1.5.0 hardcodes
-  `community-1` and the app never passes `model_name`, so there is **no env knob** — the older
-  `speaker-diarization-3.1` would need a one-line patch and a rebuild. **Policy: diarize
-  clips/short recordings only; for long media use the Hermes sherpa-onnx engine**, whose ONNX
-  diarization is the intended path. Short files are fine: an 8 s clip is **2.9 s warm** total.
-- **`MODEL_IDLE_TIMEOUT=0` keeps it resident.** The default 300 s unloads the model after
-  five idle minutes. With 0 it stays loaded for the container's life; only an actual
-  recreate pays the ~6 s iGPU compile again.
-- **Container-user landmines, both fixed in the image/compose rather than by running as root.**
-  The service runs as `nobody` (`HOME=/nonexistent`), so (a) diarization's WhisperX worker died
-  with `PermissionError: /nonexistent` until compose set `HOME=/app/data`, and (b) NLTK refused
-  the alignment model's data directory because `/app/data` is world-writable
-  (`Security Violation`) — the image ships `/app/nltk_data` (owned by `nobody`, mode 0755) as
-  `NLTK_DATA`, with `punkt_tab` **downloaded at build time**. A runtime fetch fails NLTK's
-  proxy/SSRF check even though the container has only `no_proxy`; `NLTK_ALLOW_PROXIED_URLOPEN=1`
-  is baked in as well for any future resource. Do not "fix" any of this with `user: root`.
-- **Keep the JIT caches on the volume.** Compose redirects `XDG_CACHE_HOME`, `SYCL_CACHE_DIR`,
-  `NEO_CACHE_DIR` and `NUMBA_CACHE_DIR` into `/app/model_cache/kernel_cache/` (upstream's
-  recommendation — on Arc the cold SYCL compile was measured at 535 s against 11 s warm).
-  Without them every recreate recompiles the iGPU kernels.
-- **It is a separate compose stack.** `ai/whisper.yml` (service `whisper_igpu`) is its own
-  project, so it joins `llama-swap-network` as an **external** network (`ai_llama-swap-network`).
-  The `whisper` entry in `litellm-config.laptop.yaml` was **removed on 2026-10-22** and
-  **restored on 2026-10-26, bound to `whisper_nvda`** (`api_base:
-  http://whisper_server_nvda:9000/v1`, `mode: audio_transcription`, timeouts 2400,
-  `TimeoutErrorRetries: 0`). `whisper_server_igpu` is **not** wired: one `model_name` with
-  two entries would load-balance across a live and a dead backend. Hermes STT can keep
-  `stt.openai.base_url` at `http://localhost:8083/v1` (model `whisper-large-v3`), use the
-  gateway entry, or keep its local sherpa engine. `podman restart litellm` is still
-  required after any LiteLLM config edit (it caches the parsed config).
-
-**NVIDIA GPU — whisper ASR with GPU diarization (added 2026-10-26).** Service
-`whisper_nvda` (container `whisper_server_nvda`) runs `localhost/whisper-pro-asr:cuda-whisperx`
-(10.9 GB, `ai/Containerfile.whisper_nvidia`) on the laptop's RTX 5070 8GB, freed when
-strata-poly stopped being resident. `ASR_ENGINE=FASTER-WHISPER`, `float16`,
-`Systran/faster-whisper-large-v3` auto-downloaded into the shared `whisper_model_cache`
-volume (~3.9 GB). GPU via `extends ../base.yml#base_nvidia` (the same podman CDI path as
-`nvidia_llama_swap` — proven working here: the service detects `CUDA (Compute: float16)`,
-pool `cuda:0`). **Both whisper profiles publish 8083; run one at a time.**
-`MODEL_IDLE_TIMEOUT=300` (the iGPU service's 0 is wrong for the dGPU — idle whisper must
-hand VRAM back to a later llama-swap load; CUDA reload is seconds, not the iGPU's ~6 s
-compile). LiteLLM: the restored `whisper` entry points at `whisper_server_nvda:9000`;
-**`whisper_server_igpu` is deliberately not wired** — two entries with the same
-`model_name` load-balance across a live and a dead backend.
-
-- **The CUDA wheel recipe is upstream's, not ours**: torch 2.13.0 (PyPI, cu13) +
-  `libcublas-12-9`/`cuda-cudart-12-9` apt layers + `LD_LIBRARY_PATH` on the CUDA 12.9 and
-  13.3 lib dirs. CTranslate2 dlopens `libcublas.so.12` by name; torch 2.14 (cu13-only) is
-  the documented cuDNN-divergence failure. The Containerfile copies upstream's stages
-  verbatim minus Intel/AMD/ROCm/ORT-GPU, adds the NLTK `punkt_tab` bake, and drops the
-  `onnxruntime-gpu` wheel (NeMo engines are not in this build). Do not "modernize" the
-  torch pin without re-running the CUDA rows.
-- **Measured 2026-10-26 on the 5070 Laptop**: 9 s known-text clip warm = inference
-  **1.82 s** (~5× realtime); the full 37:07 `Video_2026-10-26_10-30-33.mkv` with
-  `diarize=true` = **8:41 total** (queue 3:33, ASR **5:07** = 7.2× realtime,
-  align+pyannote **~2:17** = ~16× realtime), 476 segments, `SPEAKER_00/01` labels,
-  language `en` prob 1.0. VRAM: ASR model 3884 MiB + pyannote pipeline 528 MiB, both
-  resident on the GPU. **Diarization runs on the GPU here** — the iGPU image's CPU
-  diarization took >15 min on a 26-min file and was killed; this path finished a 37-min
-  file in ~2.2 min. Note ASR is slower per minute than the iGPU's turbo (13× RT): this
-  image serves full large-v3 at fp16 (accuracy-first per the model choice), not turbo.
-- **First boot is minutes of silence, not a hang**: background provisioning downloads
-  large-v3 into the volume; requests queue until ready. The volume is shared with the
-  iGPU service (disjoint subdirs; the services never run together).
-- **Co-residency with the dGPU LLM tier applies in both directions**: while whisper is
-  resident (~4 GB), `tiel-coder-35b` (~7 GB) cannot load; idle timeout 300 is the
-  automatic handback, so the manual unload ritual is not needed for whisper.
+**Intel SYCL whisper.cpp was evaluated and rejected (2026-12-04).**
+`ghcr.io/ggml-org/whisper.cpp:main-intel` on the Arc measured ~21.9 s per 60 s clip (the
+SYCL-CPU path 21.95 s) against 18.5 s for the plain CPU build, and segfaulted intermittently.
+Its 9.78 GB image and cache volume were deleted. Do not reintroduce the SYCL image for STT.
 
 The iGPU and NPU share the LPDDR5x bus with the CPU — running both concurrently slows
 both. **They are not independent throughput adders.**
+
+## Whisper STT — whisper.cpp (2026-12-04)
+
+**Why the swap.** whisper-pro-asr meant two locally built images (4.7 GB Intel, 10.9 GB
+NVIDIA), a submodule, an OpenVINO IR, a pyannote HF token and a per-machine profile dance
+for a service with one endpoint. whisper.cpp is one off-the-shelf image
+(`ghcr.io/ggml-org/whisper.cpp:main`, **1.15 GB**), one GGUF, no token, no build. STT is a
+latency-tolerant background task, so the CPU's **18.5-20.6 s per 60 s clip** is enough, and
+it removes the GPU-residency conflict on every machine — including the desktop's
+`server_work`, where the 5070 Ti was withheld from the LLM for whisper.
+
+| | |
+|---|---|
+| service / profiles | `whisper_cpp` in `ai/llama-cpp.yml` — `laptop`, `server_home`, `server_work` |
+| image | `ghcr.io/ggml-org/whisper.cpp:main` (1.15 GB) |
+| container / port | `whisper_cpp`, host 8083 → container 9090 |
+| model | `${LLAMA_MODELS_DIR}/whisper/ggml-large-v3-turbo.bin` (1.62 GB), `:z,ro` at `/models` |
+| threads | `-t 8` |
+
+**Measured (Core Ultra 9 285H, CPU, warm):** **18.5-20.6 s per 60 s clip** over 3 rounds;
+**171 s for a 10-minute clip** (~17 s per minute of audio); `-t 4` ~30 s; `-t 16` regresses.
+8 threads is the tuning point on this hybrid P/E part. **Affinity was measured and rejected
+(2026-12-04).** Rootless podman `--cpuset-cpus` (compose `cpuset:`) fails here — the cpuset
+controller is not delegated to the user slice (`controller 'cpuset' is not available under
+... user.slice`). `GOMP_CPU_AFFINITY=0-5` with `-t 6` measured **24.5 s** mean over 3 rounds
+(vs 19.3 s unpinned `-t 8`), and in-container `taskset -c 0-7 -t 8` **25.4 s** /
+`taskset -c 0-5 -t 6` **27.2 s** warm (first, cold round 83.8 s). Pinning costs 25-40% here;
+keep `-t 8` with no affinity in the service.
+
+**The request path is composed from two flags.** `--request-path /v1/audio` plus
+`--inference-path /transcriptions` puts the API on `POST /v1/audio/transcriptions`, the
+shape OpenAI clients and LiteLLM expect. Health rides the request path too:
+`GET /v1/audio/health` returns `{"status":"ok"}`; the bare `/health` is a **404**, so a
+probe written for llama-server looks like a dead service. `--convert` lets the server take
+compressed input (mp3 and friends) through ffmpeg inside the image.
+
+**ENTRYPOINT pitfall.** This image's `ENTRYPOINT` is `bash -c`, so the compose `command`
+must be a **one-element list** holding the whole invocation:
+`command: ["exec whisper-server -t 8 -m /models/… --port 9090 …"]`. A conventional
+multi-element list makes bash run only its first token and silently drop the model path and
+flags. `exec` keeps `whisper-server` as PID 1 so signals reach it.
+
+**LiteLLM wiring.** Both configs carry `whisper` → `model: openai/whisper-large-v3`,
+`api_base: http://whisper_cpp:9090/v1`, `mode: audio_transcription`, `timeout` and
+`stream_timeout` 2400. One entry serves every profile — the backend
+is identical in all three, so the old "one entry bound to one profile" rule is gone. Hermes
+STT points `stt.openai.base_url` at `http://localhost:4000/v1` (any key, model
+`whisper-large-v3`) or calls `:8083` directly. `podman restart litellm` after a config edit,
+as always.
+
+**No diarization.** whisper.cpp has no speaker labelling and nothing in this stack adds it.
+Long media that needs speakers belongs to Hermes's sherpa-onnx engine. Do not describe this
+service as diarizing.
+
+**Weights are not fetched at runtime.** The mount is read-only, so a missing file yields a
+container that starts and then fails each transcription. Download with upstream's
+`models/download-ggml-model.sh large-v3-turbo` and put `ggml-large-v3-turbo.bin` in
+`$LLAMA_MODELS_DIR/whisper/`. The `:main` tag tracks upstream, so a pull can change the
+image underneath you — pin by digest if that matters.
 
 ## llama.cpp build facts
 
@@ -2952,7 +2924,8 @@ only affect the two remote entries.
 - **The CUDA image is CUDA-only, and the HIP image is HIP-only.** There is no ROCm in the
   `server_home` image and no CUDA in `strata_hip`, and a mixed HIP+CUDA run is unsupported
   upstream — the 7900 XTX never runs the LLM beside the 5070 Ti in one engine. `server_work`
-  runs the whole model on the 7900 XTX (HIP) and leaves the 5070 Ti to whisper; see
+  runs the whole model on the 7900 XTX (HIP) and leaves the 5070 Ti free — STT is CPU-only
+  (`whisper_cpp`); see
   [`server_work`](#server_work--strata-on-the-7900-xtx-through-hip-2026-10-26).
 - **`STRATA_ALLOWED_HOSTS=strata` is required for the gateway hop.** Strata's DNS-rebinding
   protection answers only to the names it knows (loopback, the host, LAN addresses) and
@@ -3080,7 +3053,9 @@ actually bitten this stack:
   depressed** tiel/qwen to 28/27 t/s; the same tiel read **40.5** against 13.6 GB LFM2.5
   (36 GB total). Every large-fileset run re-reads 13-23 GB per swap and kernel reclaim
   throttles the decode that follows. Check `cut -d' ' -f1 /proc/loadavg` and `free -h`
-  first, and remember `whisper_server_igpu` can run away at 300%+ CPU — see the Tiel entry above.
+  first, and remember `whisper_cpp` transcribes on the CPU with `-t 8` — a concurrent
+  transcription eats eight threads of benchmark headroom (the old `whisper_server_igpu`
+  runaway at 300%+ CPU is history).
 - **Long runs belong in the background.** `--tests all` across two 35B models takes 20-40
   minutes; model swaps (~15-30s each) dominate. Poll the output file rather than blocking.
 - **Watch `free -h`, not just `nvidia-smi`.** `--n-cpu-moe` puts ~20 GB in system RAM, and

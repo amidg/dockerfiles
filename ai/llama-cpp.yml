@@ -6,14 +6,20 @@ services:
     restart: unless-stopped
     networks:
       - llama-swap-network
+    env_file:
+      - path: ./litellm.env
+        required: true
     environment:
       - POSTGRES_USER=${POSTGRES_USER:-litellm}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-litellm}
       - POSTGRES_DB=${POSTGRES_DB:-litellm}
     volumes:
       - litellm_postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -h localhost -U ${POSTGRES_USER:-litellm} -d ${POSTGRES_DB:-litellm}']
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -h localhost -U ${POSTGRES_USER:-litellm} -d ${POSTGRES_DB:-litellm}",
+        ]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -68,8 +74,8 @@ services:
       - no_proxy=localhost,127.0.0.1
       - ZES_ENABLE_SYSMAN=1
 
-# server_home and server_work are mutually exclusive: both own container "strata" and port 8080.
-# Switch with ai/server_start.sh home|work.
+  # server_home and server_work are mutually exclusive: both own container "strata" and port 8080.
+  # Switch with ai/server_start.sh home|work.
 
   strata:
     profiles:
@@ -147,7 +153,7 @@ services:
 
   strata_laptop:
     profiles:
-      - laptop
+      - laptop_strata
     extends:
       file: ../base.yml
       service: base_nvidia
@@ -176,6 +182,25 @@ services:
       - STRATA_ALLOWED_HOSTS=strata
       - API_KEY=sk-strata-hMg-yYcSKJUPs3rODHaNwHfbBXNwpzZt
 
+  whisper_cpp:
+    profiles:
+      - laptop
+      - server_home
+      - server_work
+    image: ghcr.io/ggml-org/whisper.cpp:main
+    container_name: whisper_cpp
+    restart: unless-stopped
+    networks:
+      - llama-swap-network
+    volumes:
+      - ${LLAMA_MODELS_DIR:-${HOME}/.llama/models}/whisper:/models:z,ro
+    ports:
+      - 8083:9090
+    command:
+      [
+        "exec whisper-server -t 8 -m /models/ggml-large-v3-turbo.bin --host 0.0.0.0 --port 9090 --request-path /v1/audio --inference-path /transcriptions --convert",
+      ]
+
   base_litellm: &base_litellm
     profiles:
       - null_profile
@@ -186,7 +211,6 @@ services:
         required: true
     environment:
       - no_proxy=localhost,127.0.0.1
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-litellm}:${POSTGRES_PASSWORD:-litellm}@postgres:5432/${POSTGRES_DB:-litellm}
     networks:
       - llama-swap-network
     ports:
@@ -194,7 +218,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    command: ["--config", "/app/config.yaml", "--host", "0.0.0.0", "--port", "4000"]
+    command:
+      ["--config", "/app/config.yaml", "--host", "0.0.0.0", "--port", "4000"]
 
   litellm:
     <<: *base_litellm

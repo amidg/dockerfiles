@@ -19,7 +19,7 @@ podman-compose -f ai/llama-cpp.yml --profile laptop up -d --build
 
 # desktop — one profile at a time; the script brings both stacks down first:
 ./ai/server_start.sh home   # Strata on the 5070 Ti (Swift 1.5 IQ2_XS, 262K)
-./ai/server_start.sh work   # Strata on the 7900 XTX (HIP, 20GB VRAM cap) + whisper on the 5070 Ti
+./ai/server_start.sh work   # Strata on the 7900 XTX (HIP, 20GB VRAM cap) + whisper_cpp on the CPU
 ```
 
 Building the desktop engines (first use and after a submodule bump; compiles from the pinned
@@ -47,7 +47,7 @@ curl -s localhost:4000/health/liveliness
 | `localhost:4000/ui` | admin (log in with `LITELLM_MASTER_KEY`) |
 | `localhost:8081` | laptop primary GPU (RTX 5070), direct to llama-swap — manual `--profile nvidia_llama_cpp` only |
 | `localhost:8082` | laptop secondary GPU (Arc iGPU), direct |
-| `localhost:8083` | whisper-pro ASR — STT (`whisper_igpu` on Arc iGPU, `whisper_nvda` on the laptop's RTX 5070, or `whisper_nvda` in `server_work` on the desktop's 5070 Ti; one profile at a time) |
+| `localhost:8083` | whisper.cpp STT (`whisper_cpp`, CPU, in every profile; no diarization) |
 | `localhost:8080` | Strata: desktop (5070 Ti in `server_home`, 7900 XTX in `server_work`) or laptop (RTX 5070, `laptop` profile) — API key required |
 
 Secrets in `ai/litellm.env`, models in `$LLAMA_MODELS_DIR`.
@@ -140,7 +140,7 @@ build is the HIP image (~10 GB of TheRock wheels inside it):
 ```bash
 mkdir -p /var/mnt/data/llama/strata-hip
 podman-compose -f ai/llama-cpp.yml --profile server_work build strata_hip   # 20-40 min
-./ai/server_start.sh work   # brings home down first, starts strata_hip + whisper_nvda
+./ai/server_start.sh work   # brings home down first, starts strata_hip + whisper_cpp
 podman logs -f strata       # first setup: image encoder, expert profile, then the arena
 ```
 
@@ -248,143 +248,77 @@ The Tiel-era A/B (2026-10-19: strata-poly deep decode ~90% faster than llama.cpp
 equal correctness) is history with the model, not a current number; it lives in git
 history and `ai/plans/strata-laptop-tiel.md`.
 
-## Whisper ASR (Intel iGPU + diarization)
+## Whisper ASR (whisper.cpp, CPU)
 
-Local speech-to-text on a **locally built** Intel-only image
-(`localhost/whisper-pro-asr:intel-whisperx`), running **large-v3-turbo** on the **iGPU** with
-speaker diarization via WhisperX/PyAnnote. It lives in its own stack, `ai/whisper.yml`
-(service `whisper_igpu`), joined to the llama-swap network. Host `:8083` → container `:9000`.
+Local speech-to-text is one off-the-shelf container running **whisper.cpp**'s
+`whisper-server` on the **CPU**, with **large-v3-turbo**. No local build, no submodule, no
+diarization. Service `whisper_cpp` in `ai/llama-cpp.yml`, profiles `laptop`, `server_home`
+and `server_work` — it runs on both machines and in both desktop profiles. Container
+`whisper_cpp`, host `:8083` → container `:9090`.
 
-The image is `ai/Containerfile.whisper_intel` built against the pinned upstream checkout
-`ai/Whisper-Pro-ASR` (submodule): upstream's `intel` target plus the WhisperX libs, minus the
-CUDA/ROCm stages and NVIDIA/AMD ONNX Runtime wheels that make their `full` target ~30 GB.
-The build is **4.7 GB on disk** (measured) and is a superset of the old `intel` image.
-
-```bash
-podman-compose -f ai/whisper.yml --profile whisper_igpu up -d --build
-```
-
-Weights are not downloaded by the container — the large-v3-turbo OpenVINO IR is bind-mounted
-read-only from `$LLAMA_MODELS_DIR/whisper-openvino` to `/app/system_models/whisper-openvino`,
-which whisper-pro prefers when present (otherwise it downloads its own OpenVINO large-v3 and
-the first start waits in the queue). Fetch it with:
-
-```bash
-hf download OpenVINO/whisper-large-v3-turbo-fp16-ov \
-  --local-dir /mnt/data/llama/models/whisper-openvino
-```
-
-| endpoint | what |
+| | |
 |---|---|
-| `localhost:8083` | whisper-pro ASR server (direct, no auth) |
-
-Direct (no auth, `response_format` = `json` / `srt` / `segments`; add `diarize=true` for
-speaker labels):
-
-```bash
-curl -s http://localhost:8083/v1/audio/transcriptions \
-  -F "file=@/path/to/audio.mp3" -F "model=whisper-large-v3" -F "response_format=json" \
-  -F "diarize=true"
-```
-
-**Whisper is routed through LiteLLM to the NVIDIA service (2026-10-26).** The `whisper`
-entry in `litellm-config.laptop.yaml` points at `whisper_server_nvda:9000`; the iGPU service
-is direct-only on `:8083`. Hermes STT keeps working by pointing `stt.openai.base_url` at
-`http://localhost:8083/v1` (model `whisper-large-v3`, any API key), by the gateway entry,
-or by using its local sherpa engine.
-
-**Diarization needs `DIARIZATION_HF_TOKEN`** in `ai/whisper.env` (gitignored, mounted by
-`whisper_igpu`). The account must have accepted all three gated pyannote repos listed in that
-file's header. Empty/missing = diarization is skipped gracefully and plain transcription runs.
-PyAnnote runs on the CPU torch build in this image; the ASR itself is on the iGPU.
-
-**NPU is available but not the ASR device.** `base_npu` also maps `/dev/accel`, and
-`ASR_PREPROCESS_DEVICE=NPU` sends vocal isolation there; `ASR_DEVICE=GPU` keeps Whisper on the
-Arc. Turbo on the iGPU is both faster and more accurate than small-int4 on the NPU, which is
-why the old NPU service was retired. `VERIFY_RUNTIME=false` is kept for the NPU paths (the
-gate rejects every dynamic OpenVINO IR, which OpenVINO 2026.3.1 executes fine).
-
-**UVR is the trap.** UVR = **Ultimate Vocal Remover** — a source-separation model
-(MDX-NET) that strips background music/noise and keeps only the vocals *before*
-transcription. whisper-pro can run it on the iGPU/NPU, and by default it ran **twice** per
-request (once in the main pipeline, once inside language-detection preprocessing), adding
-~25 s each. That, not the ASR, was the slowness. For clean voice input UVR buys nothing, so
-both passes are off:
-
-| env | default | here | controls |
-|---|---|---|---|
-| `ENABLE_VOCAL_SEPARATION` | `true` | `false` | the main UVR pass |
-| `ENABLE_LD_PREPROCESSING` | `true` | `false` | the LD UVR pass (the sneaky second one) |
-
-Re-enable both only for music-heavy source material.
-
-### Model, and why the iGPU (research)
-
-**large-v3-turbo on the iGPU.** Turbo is a distilled large-v3 (4 decoder layers), so it is
-both faster and noticeably more accurate than the int4 small model the NPU used to serve.
-The NPU gate is bypassed with `VERIFY_RUNTIME=false` (it only skips the static-shape probe,
-the engine's NPU warm-up, and a startup ONNX-diagnostics log); `ASR_DEVICE=GPU` pins the iGPU.
-
-Measured on a 60 s clip (laptop):
-
-| model | device | build | inference (60 s) |
-|---|---|---|---|
-| small-int4 | NPU | 21.5 s | 4.8 s |
-| small-int4 | iGPU | 6.5 s | 7.0 s |
-| small-int4 | CPU | 0.7 s | 6.7 s |
-| large-v3-turbo-fp16 | NPU | 179 s | 8.2 s |
-| **large-v3-turbo-fp16** | **iGPU** | 6.2 s | **4.4 s** |
-| large-v3-turbo-fp16 | CPU | 0.6 s | 26.8 s |
-
-End-to-end through the service (warm): **~5.1 s per 60 s clip** on the former NPU setup
-(inference ~4.2 s) and **54 s for the full 10-minute video**; the first request after a
-container recreate adds the NPU compile. On the iGPU the same clip takes **4.4 s** and
-turbo's compile is ~6.2 s — that is why the iGPU is now the ASR device.
-
-### Residency and cold starts
-
-By default the model is unloaded **300 s after the last request** (`MODEL_IDLE_TIMEOUT=300`).
-The service sets **`MODEL_IDLE_TIMEOUT=0`**, keeping the model resident for the container's
-lifetime, plus **`restart: unless-stopped`** so a reboot/crash does not need a manual `up`.
-Only an actual container recreate (config edit, image update) pays the model compile again:
-**~6 s** for large-v3-turbo on the iGPU. On the NPU the same reload costs ~21 s (small-int4)
-to ~179 s (turbo), because the NPU never caches its compiled blob — another reason the ASR
-device moved to the iGPU.
-
-## Whisper ASR (NVIDIA GPU + diarization) — added 2026-10-26
-
-The laptop's freed RTX 5070 8GB now hosts whisper. Service `whisper_nvda` in `ai/whisper.yml`
-(profile `whisper_nvda`), container `whisper_server_nvda`, host `:8083` → container `:9000`,
-GPU via `extends ../base.yml#base_nvidia` (the podman-proven CDI reservation, same as
-`nvidia_llama_swap`). Both whisper profiles share port 8083 — **run one at a time**.
-
-Image `localhost/whisper-pro-asr:cuda-whisperx` (**10.9 GB on disk, measured**) is
-`ai/Containerfile.whisper_nvidia`: upstream's `nvidia-whisperx` target as a stage-subset,
-on plain `ubuntu:24.04` — no Intel/AMD/ROCm stages, no onnxruntime-gpu wheel, CUDA NPP
-pruned, NLTK `punkt_tab` baked (same landmine as the intel build), plus the upstream
-Blackwell-validated CUDA wheel recipe (torch 2.13 cu13 + `libcublas-12-9`; CTranslate2
-dlopens `libcublas.so.12` by name). Engine `ASR_ENGINE=FASTER-WHISPER`, compute `float16`
-(AUTO on a CUDA unit), model `Systran/faster-whisper-large-v3` (full large-v3, accuracy
-first) — auto-downloaded into the shared `whisper_model_cache` volume on first boot
-(~3.9 GB, minutes). `MODEL_IDLE_TIMEOUT=300` hands VRAM back to a later llama-swap session.
+| image | `ghcr.io/ggml-org/whisper.cpp:main` (**1.15 GB**, off-the-shelf) |
+| service / profiles | `whisper_cpp` — `laptop`, `server_home`, `server_work` |
+| model | `$LLAMA_MODELS_DIR/whisper/ggml-large-v3-turbo.bin` (**1.62 GB**), mounted `:z,ro` at `/models` |
+| command | `whisper-server -t 8 -m /models/ggml-large-v3-turbo.bin --host 0.0.0.0 --port 9090 --request-path /v1/audio --inference-path /transcriptions --convert` |
+| API | `POST /v1/audio/transcriptions` on host `:8083` |
 
 ```bash
-podman-compose -f ai/whisper.yml --profile whisper_nvda up -d --build
+export LLAMA_MODELS_DIR=/var/mnt/data/llama/models
+podman-compose -f ai/llama-cpp.yml --profile laptop up -d whisper_cpp
 ```
 
-Measured 2026-10-26 on the RTX 5070 Laptop (8GB, sm_120, driver 615.78):
+On the desktop use `--profile server_home` or `--profile server_work`; `ai/server_start.sh`
+starts it with the chosen profile. The container does not download weights — fetch the GGUF
+once with upstream's script and put it under `$LLAMA_MODELS_DIR/whisper/`:
+
+```bash
+cd "$LLAMA_MODELS_DIR/whisper"
+sh download-ggml-model.sh large-v3-turbo   # upstream script from whisper.cpp's models/
+```
+
+Verify, then transcribe directly. Health lives **under the request path** (`/health` is 404):
+
+```bash
+curl -s 127.0.0.1:8083/v1/audio/health          # {"status":"ok"}
+curl -s http://127.0.0.1:8083/v1/audio/transcriptions \
+  -F "file=@/path/to/audio.mp3" -F "response_format=json"
+```
+
+`--convert` lets the server take compressed input (mp3 and friends) and convert it with
+ffmpeg inside the image; `response_format` also accepts `text`, `srt` and `vtt`.
+
+The service is wired into LiteLLM as `whisper` in both configs (`api_base:
+http://whisper_cpp:9090/v1`, `mode: audio_transcription`, timeouts 2400), so Hermes STT
+can point `stt.openai.base_url` at `http://localhost:4000/v1` (model `whisper-large-v3`)
+or call `:8083` directly.
+
+**Measured on the CPU (Core Ultra 9 285H, `-t 8`, warm):**
 
 | test | result |
 |---|---|
-| 9 s known-text clip, warm | inference **1.82 s** (~5× realtime), text matches fixture |
-| 37:07 `Video_2026-10-26_10-30-33.mkv` + `diarize=true` | total **8:41** (4.27×): queue 3:33, ASR **5:07**, align+pyannote **~2:17** (~16× realtime diarization); 476 segments, labels `SPEAKER_00/01` |
-| VRAM | ASR model **3884 MiB** resident, pyannote pipeline **+528 MiB** — all on the GPU (the iGPU image runs diarization on CPU; >15 min on a 26-min file, killed) |
+| 60 s clip, 3 rounds | **18.5-20.6 s** |
+| 10-minute clip | **171 s** (~17 s per minute of audio) |
+| 60 s clip, `-t 4` | ~30 s |
+| 60 s clip, `-t 16` | regresses — 8 threads is the tuning point on this hybrid P/E CPU |
 
-**LiteLLM is bound to `whisper_nvda`** (entry `whisper` → `http://whisper_server_nvda:9000/v1`,
-`mode: audio_transcription`, timeouts 2400, `TimeoutErrorRetries: 0`), restored from the
-proven `cde2b5b` shape. `whisper_server_igpu` is **not** wired — one entry, one profile at a
-time; switching profiles = edit the one `api_base` + `podman restart litellm` (config edits
-are not recreated by `up -d`). Verified through the gateway 2026-10-26.
+**No diarization.** whisper.cpp has no speaker labelling and this stack adds none. Long
+recordings that need speakers still go through the sherpa-onnx path in Hermes; do not
+promise diarization from this service.
+
+**STT is CPU-only on every machine.** The desktop's `server_work` profile no longer gives the
+5070 Ti to whisper: the card is free for other work and transcription runs on the CPU
+alongside Strata.
+
+**Retired 2026-12-04: `whisper-pro-asr`, and the Intel SYCL variant.** The old stack —
+submodule `ai/Whisper-Pro-ASR`, `ai/Containerfile.whisper_intel` (4.7 GB),
+`ai/Containerfile.whisper_nvidia` (10.9 GB), `ai/whisper.yml`, `ai/whisper.env`, the
+`DIARIZATION_HF_TOKEN`/pyannote setup and the OpenVINO weights — is retired; git history
+retains it. whisper.cpp's Intel SYCL image (`ghcr.io/ggml-org/whisper.cpp:main-intel`) was
+evaluated and rejected: **~21.9 s per 60 s clip** on the Arc iGPU against **18.5 s** on the
+CPU, 21.95 s on the SYCL-CPU path, plus a flaky segfault; its 9.78 GB image and cache volume
+were deleted. Do not rebuild either stack.
 
 ## Architecture
 
@@ -421,7 +355,7 @@ Direct names, no aliases. The laptop and the desktop serve different names — a
 | `glm-5.3-flash` | **OpenCode Go** (cloud) | `https://opencode.ai/inference/go/v1`, capped 262K/32K | cloud fallback for `qwen3.8-flash-next` on both machines |
 | `deepseek-v4.1-flash` | **OpenCode Go** (cloud) | same endpoint, capped 262K/32K | second hop for `qwen3.8-flash-next` on both machines |
 | `mimo-v2.6-flash` | **OpenCode Go** (cloud) | same endpoint, capped 262K/32K | `web_extract` target, `gemma-4-e2b`'s fallback; cheapest Go model |
-| `whisper` | laptop | whisper-pro ASR, Intel NPU | STT |
+| `whisper` | both | whisper.cpp (`whisper_cpp`), large-v3-turbo, CPU | STT — no diarization |
 
 Both LiteLLM configs carry the three OpenCode Go entries; the desktop's LiteLLM serves
 `qwen3.8-flash-next` locally plus the Go entries — the cloud Anthropic/Gemini entries were
@@ -441,7 +375,7 @@ curl -s localhost:4000/v1/chat/completions \
 | RTX 5070 8GB | 8080 | `strata-poly` → `tiel-coder-35b` (resident, 131K, UD-Q3_K_XL, vision on CPU) | direct-only since 2026-10-26; the model is deprecated and no longer gateway-routed |
 | RTX 5070 8GB | 8081 | llama-swap: `tiel-coder-35b` (MTP, vision on CPU, 131K, ttl 0 — **manual fallback**), `gemma-4-26b-a4b` (MTP, vision, 131K, on-demand), `gemma-4-e4b` (MTP, vision, 128K, on-demand) | the llama.cpp tier; everything the user waits on while strata-poly is unloaded |
 | Arc Pro iGPU | 8082 | `embeddinggemma-2` (embeddings) | embeddings |
-| Intel iGPU | 8083 | `large-v3-turbo-fp16` (whisper-pro ASR) | STT — iGPU inference + diarization, UVR off |
+| CPU | 8083 | `large-v3-turbo` (whisper.cpp, `whisper_cpp`) | STT — CPU, no diarization |
 
 Only **one** dGPU engine is resident at a time: strata-poly holds the card until
 `POST :8080/api/models/unload`, and any llama-swap load evicts everything else (~15-30s
@@ -474,6 +408,7 @@ swap, which llama-swap cannot initiate against strata-poly).
 |---|---|---|---|
 | 5070 Ti 16GB | 8080 | `qwen3.8-flash-next` (Strata, Swift 1.5 IQ2_XS, 262K, vision on CPU, `k8v4` KV) | everything — the only inference engine on the box |
 | 7900 XTX 24GB | — | — | display only; Strata's container is CUDA-only and cannot mix vendors |
+| CPU (Core Ultra 9 285H) | 8083 | `large-v3-turbo` (whisper.cpp, `whisper_cpp`) | STT — CPU, in both `server_home` and `server_work` |
 
 Strata never swaps models: the expert arena is page-locked in RAM and stays there, which
 is why the desktop has one model where the laptop has four.
@@ -550,12 +485,13 @@ is :4000 on both machines).
 
 | file | what |
 |---|---|
-| `llama-cpp.yml` | compose: laptop llama-swap instances, desktop Strata, LiteLLM, postgres |
+| `llama-cpp.yml` | compose: laptop llama-swap instances, desktop Strata, `whisper_cpp`, LiteLLM, postgres |
 | `llama-swap-nvidia.yaml` | laptop primary GPU |
 | `llama-swap-intel.yaml` | laptop secondary GPU (iGPU) |
 | `litellm-config.laptop.yaml` | laptop gateway: local + remote model names |
-| `litellm-config.desktop.yaml` | desktop gateway: `qwen3.8-flash-next` → Strata only |
+| `litellm-config.desktop.yaml` | desktop gateway: `qwen3.8-flash-next` → Strata, plus `whisper` |
 | `Strata/` | git submodule — the desktop inference engine (pinned release tag) |
+| `whisper.yml`, `Containerfile.whisper_intel`, `Containerfile.whisper_nvidia`, `Whisper-Pro-ASR/`, `whisper.env` | **retired 2026-12-04** — the old whisper-pro-asr stack; not deployed |
 | `litellm.env` | secrets (gitignored) |
 | `AGENTS.md` | **rules, rationale, learnings — read before editing any config** |
 
