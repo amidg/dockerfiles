@@ -74,7 +74,7 @@ Each advertises only what its device can run.
 | config | container | device | port | models |
 |---|---|---|---|---|
 | `llama-swap-nvidia.yaml` | `llama_swap_nvidia` | RTX 5070 8GB (laptop) | 8081 | `gemma-4-26b-a4b` (MTP, vision + mmproj, 131K, N=27, on-demand), `gemma-4-e4b` (MTP, vision, 128K, qat, q8_0 KV, on-demand fallback) — **not in the `laptop` profile since 2026-10-20; start with `--profile nvidia_llama_cpp`**; `tiel-coder-35b` removed 2026-12-03 |
-| `llama-swap-intel.yaml` | `llama_swap_intel` | Arc Pro iGPU (laptop) | 8082 | `embeddinggemma-2` (embeddings only) and `lfm3-omni-2b` (Q8_0 + audio/vision projector, 32K) are preloaded and resident (`igpu`, `ttl: 0`); **LFM3 took the Hermes aux roles 2026-12-04**. `gemma-4-e2b` remains on request (`igpu_ondemand`, `ttl: 600`), see [The tiny tier](#the-tiny-tier-arc-igpu) |
+| `llama-swap-intel.yaml` | `llama_swap_intel` | Arc Pro iGPU (laptop) | 8082 | `embeddinggemma-2` (embeddings only) is preloaded and resident (`igpu`, `ttl: 0`). `gemma-4-e2b` and `lfm3-omni-2b` (Q8_0 + audio/vision projector, 32K) are on request (`igpu_ondemand`, `ttl: 600`); neither carries a Hermes role — the five small roles moved to `hy4-flash` via OpenCode Go 2026-12-04, see [The tiny tier](#the-tiny-tier-arc-igpu) |
 | `ai/Strata` (submodule) | `strata` | 5070 Ti 16GB (desktop) — `server_home` | 8080 | `qwen3.8-flash-next` (**Swift 1.5 IQ2_XS, Strata**, 512K, `k8v4` KV, vision on CPU, arena pinned 40 of 96GB RAM) |
 | `ghcr.io/niko1221/strata:0.2.21-rocm-gfx110x` (upstream, engine 0.1.67) | `strata` (compose service key `strata_hip`) | 7900 XTX 24GB (desktop) — `server_work`, HIP gfx1100, 20GB VRAM cap | 8080 | the same `qwen3.8-flash-next` weights/config (Swift 1.5 IQ3_S), own data dir `/var/mnt/data/llama/strata-hip`; `whisper_cpp` (CPU) runs beside it |
 | `ghcr.io/niko1221/strata:latest-cuda13` (upstream image) | `strata` (compose service key `strata_laptop`) | RTX 5070 8GB (laptop) | 8080 | **Inkling 2 Mini** (ISTA GSQ-RCO IQ3_S, `FAMILY=inkling-2-mini MODEL=GSQ-RCO-IQ3_S MODEL_PATH=/models/inkling`, 524288 ctx, vision on CPU, `DRAFTING=auto`) — **PolyStrata removed 2026-12-03; Tiel retired 2026-11-30** |
@@ -938,7 +938,7 @@ Aliases are gone. Agents, Hermes, and opencode now reference models directly:
 | ~~`lfm2.5-24b`~~ | *retired 2026-10-18 — replaced by `gemma-4-26b-a4b`; GGUF deleted* | — |
 | ~~`tiel-coder-35b`~~ | *retired 2026-10-18; GGUF deleted* | — |
 | `gemma-4-e2b` | laptop iGPU (Arc, 32K, Q4_K_M, f16 KV, `--reasoning off`, vision via mmproj) | **on request since 2026-12-04**: entry stays in llama-swap and LiteLLM, no Hermes role points at it; `ttl: 600`; LiteLLM fallback `→ hy4-flash` |
-| `lfm3-omni-2b` | laptop iGPU (Arc, 32K, Q8_0, f16 KV, `--reasoning off`, audio+vision projector) | **small aux model since 2026-12-04**: `vision`, `title_generation`, `memory_query_rewrite`, `tts_audio_tags`, `profile_describer`; `ttl: 600`; also `lfm3-transcribe` (not default STT) |
+| `lfm3-omni-2b` | laptop iGPU (Arc, 32K, Q8_0, f16 KV, `--reasoning off`, audio+vision projector) | **on request since 2026-12-04**: entry stays in llama-swap and LiteLLM (`lfm3-transcribe`), but no Hermes role points at it; `ttl: 600`; former aux roles went to `hy4-flash` (OpenCode Go) |
 | `embeddinggemma-2` | laptop iGPU (Arc, 8K ctx, embeddings only) | embeddings |
 | `glm-5.3-flash` | **OpenCode Go** (`https://opencode.ai/inference/go/v1`), 1M/131K declared in full | cloud fallback for `qwen3.8-flash-next` on both machines; see [OpenCode Go entries](#opencode-go-entries--cloud-fallbacks-2026-10-22) |
 | `deepseek-v4.1-flash` | **OpenCode Go**, 1M/384K declared in full | second hop for `qwen3.8-flash-next` on both machines |
@@ -1089,7 +1089,7 @@ the same session.** Ratios have been stable across every repetition.
 | RTX 5070 | *no-MTP control* **(arm removed)** | 410 t/s | 29.7 t/s (35.3 shallow) | ~6100 MiB |
 | RTX 5070 | `gemma-4-26b` *(retired; MTP, vision, 128K)* | 1267 t/s | 26.3 t/s (25.3 shallow) | ~7105 MiB |
 | RTX 5070 | `gemma-4-e4b` *(MTP, vision, 128K, qat, q8_0 KV)* | **3114 t/s** | **134.8 t/s** (143.5 shallow), acc 50%/66% | ~7432 MiB |
-| Arc iGPU | `lfm3-omni-2b` Q8_0 **(resident; `ttl: 0`)** | 1778 t/s @30.2K tokens | 34.0 t/s (deep 27.6 @30.2K) | ~2.4 GB resident |
+| Arc iGPU | `lfm3-omni-2b` Q8_0 **(on request; `ttl: 600`)** | 1778 t/s @30.2K tokens | 34.0 t/s (deep 27.6 @30.2K) | ~3.4 GiB Arc + ~0.45 GiB host when loaded |
 | Arc iGPU | `gemma-4-e2b` **(on request; `ttl: 600`)** | 713 t/s | 14.4 t/s (17.4 shallow) | ~3.5 GB while loaded |
 | Arc iGPU | `embeddinggemma-2` | embeddings only | — | ~3.5 GB RAM |
 | CPU | whisper.cpp `large-v3-turbo` (ASR, not an LLM) | — | 18.5-20.6 s / 60 s clip, `-t 8` | host RAM |
@@ -2098,15 +2098,16 @@ and that is where the iGPU is weakest. A second tier is not an obvious win eithe
 
 ## The tiny tier (Arc iGPU)
 
-**LFM3 took the small-aux role on 2026-12-04 and became resident later that day.**
-`lfm3-omni-2b` runs Q8_0 (`LFM3-Omni-2B-Q8_0.gguf`, 1.85 GB) with
-`mmproj-LFM3-Omni-2B-Q8_0.gguf` (507 MB), 32K context, f16 KV, flash attention,
-`--reasoning off --temp 0`, `ttl: 0` in `igpu`; `embeddinggemma-2` is resident beside
-it. Both are in `hooks.on_startup.preload`; gemma stays on request in `igpu_ondemand`
-with `ttl: 600`. Verified after restart: embeddings and LFM3 both loaded; no request
-needed to warm LFM3. It carries `vision`, `title_generation`,
-`memory_query_rewrite`, `tts_audio_tags` and `profile_describer`; gemma remains
-available on request but unwired.
+**LFM3 was tested as the small-aux model, then demoted on 2026-12-04.**
+`lfm3-omni-2b` stays available on request at Q8_0 (`LFM3-Omni-2B-Q8_0.gguf`, 1.85 GB)
+with `mmproj-LFM3-Omni-2B-Q8_0.gguf` (507 MB), 32K context, f16 KV, flash attention,
+`--reasoning off --temp 0`, `ttl: 600` in `igpu_ondemand`. `embeddinggemma-2` is the
+only startup-preloaded resident model (`igpu`, `ttl: 0`); gemma is on request beside LFM3.
+Verified after restart: embeddings loaded, gemma and LFM3 unloaded. The five small roles
+(`vision`, `title_generation`, `memory_query_rewrite`, `tts_audio_tags`,
+`profile_describer`) now go to `hy4-flash` through Hermes's built-in `opencode-go`
+provider, both in the default profile and `inext`; LFM3 and gemma remain available on
+request with no Hermes role pinned to them.
 
 `llmbench.py --tests all --rounds 3` at 32K context, direct :8082 (2026-12-04):
 thinking off, approval `APPROVE`, tools 4/4, quality 4/4, vision yes, longctx
@@ -2288,10 +2289,10 @@ is no longer worth testing: it needs a second entry, and the request field does 
 ## Per-device notes
 
 **Intel iGPU (Arc)** — SYCL via the upstream-tracking `:intel` image. `embeddinggemma-2` is
-preloaded at startup (`hooks.on_startup.preload`) and resident (`ttl: 0`). LFM3 is now
-resident beside it (`igpu`, `ttl: 0`, ~2.4 GB); `gemma-4-e2b` stays on request
-(`igpu_ondemand`, `ttl: 600`, ~3.5 GB while loaded). LFM3 carries the five former gemma
-aux roles; gemma is available but unwired (see [The tiny tier](#the-tiny-tier-arc-igpu)).
+preloaded at startup (`hooks.on_startup.preload`) and resident (`ttl: 0`); LFM3 and
+`gemma-4-e2b` are on request (`igpu_ondemand`, `ttl: 600`, ~3.4 GiB and ~3.5 GB while
+loaded). Neither carries a Hermes role; the five small roles use `hy4-flash` (OpenCode
+Go). See [The tiny tier](#the-tiny-tier-arc-igpu).
 
 - **Cold-start:** the `intel_sycl_cache` volume (`/root/.cache`) persists the SYCL/Level-Zero
   JIT kernel cache. Without it every recreate recompiles all kernels — measured **4m32s**
@@ -2516,7 +2517,7 @@ roles are on three models:
 | tier | tasks |
 |---|---|
 | **`qwen3.8-flash-next` (remote Strata, gateway default)** | `mcp`, `skills_hub`, `approval`*, `compression`, `kanban_decomposer`, `curator`, `monitor`, `triage_specifier`, `goal_judge` |
-| **`lfm3-omni-2b` (laptop iGPU, resident)** | `vision`, `title_generation`, `tts_audio_tags`, `memory_query_rewrite`, `profile_describer` (took the old gemma roles 2026-12-04; co-resident with embeddings) |
+| **`hy4-flash` (OpenCode Go, cloud)** | `vision`, `title_generation`, `tts_audio_tags`, `memory_query_rewrite`, `profile_describer` (returned from LFM3 2026-12-04; no local GPU memory or swap) |
 | **`beam-free` (Go cloud, free)** | `web_extract` — browser snapshots > 15 000 chars; free Go model at 159 t/s (TokenDyno), and a cloud aux role evicts nothing |
 
 \*The `server-qwen3.8-27b` group moved here on 2026-10-18: those names had been pointing at

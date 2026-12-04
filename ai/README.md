@@ -46,7 +46,7 @@ curl -s localhost:4000/health/liveliness
 | `localhost:4000/v1` | LiteLLM gateway — **point agents here** |
 | `localhost:4000/ui` | admin (log in with `LITELLM_MASTER_KEY`) |
 | `localhost:8081` | laptop primary GPU (RTX 5070), direct to llama-swap — manual `--profile nvidia_llama_cpp` only |
-| `localhost:8082` | laptop Arc iGPU (llama-swap) — `embeddinggemma-2` and `lfm3-omni-2b` resident, `gemma-4-e2b` on request |
+| `localhost:8082` | laptop Arc iGPU (llama-swap) — `embeddinggemma-2` resident; `gemma-4-e2b` and `lfm3-omni-2b` on request |
 | `localhost:8083` | whisper.cpp STT (`whisper_cpp`, CPU, in every profile; no diarization) |
 | `localhost:8080` | Strata: desktop (5070 Ti in `server_home`, 7900 XTX in `server_work`) or laptop (RTX 5070, `laptop` profile) — API key required |
 
@@ -311,8 +311,7 @@ promise diarization from this service.
 the 5070 Ti to whisper: the card is free for other work and transcription runs on the CPU
 alongside Strata. Gemma and LFM3 can transcribe on the iGPU but are **not default STT**:
 Gemma has a 30 s clip limit; LFM3 is fast on short clips (1.5 s / 11 s, 6.3 s / 48 s)
-but collapses on long files (257 words vs whisper.cpp's 1,866 in 10 min). LFM3 is resident as
-the small aux LLM and is also exposed as on-request `lfm3-transcribe`; `whisper_cpp` stays the default.
+but collapses on long files (257 words vs whisper.cpp's 1,866 in 10 min). LFM3 is on request only and is exposed as `lfm3-transcribe`; `whisper_cpp` stays the default.
 Key points: `Knowledge_Nest/Agent/Configuration/STT.md`.
 
 **Retired 2026-12-04: `whisper-pro-asr`, and the Intel SYCL variant.** The old stack —
@@ -356,7 +355,7 @@ Direct names, no aliases. The laptop and the desktop serve different names — a
 | `gemma-4-e4b` | laptop | llama-swap, RTX 5070, MTP, 128K | on-demand fallback (fast, vision, audio); nothing routes to it by default |
 | `embeddinggemma-2` | laptop | llama-swap, Arc iGPU | embeddings |
 | `gemma-4-e2b` | laptop | llama-swap, Arc iGPU, 32K, Q4_K_M, `--reasoning off`, vision | on request only (`ttl: 600`); no Hermes role uses it since 2026-12-04; LiteLLM fallback `→ hy4-flash` |
-| `lfm3-omni-2b` | laptop | llama-swap, Arc iGPU, 32K, Q8_0, audio+vision | resident small aux model since 2026-12-04: vision, titles, memory rewrite, TTS tags, profile; audio measured but not default STT (long files collapse) |
+| `lfm3-omni-2b` | laptop | llama-swap, Arc iGPU, 32K, Q8_0, audio+vision | on request only (`ttl: 600`); no Hermes role uses it since 2026-12-04 (small roles went to `hy4-flash` on OpenCode Go); audio measured but not default STT (long files collapse) |
 | `glm-5.3-flash` | **OpenCode Go** (cloud) | `https://opencode.ai/inference/go/v1`, capped 262K/32K | cloud fallback for `qwen3.8-flash-next` on both machines |
 | `deepseek-v4.1-flash` | **OpenCode Go** (cloud) | same endpoint, capped 262K/32K | second hop for `qwen3.8-flash-next` on both machines |
 | `mimo-v2.6-flash` | **OpenCode Go** (cloud) | same endpoint, capped 262K/32K | `web_extract` target, `gemma-4-e2b`'s fallback; cheapest Go model |
