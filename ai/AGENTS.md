@@ -683,8 +683,8 @@ The laptop's `strata_laptop` compose service runs the container **`strata`** (su
 `localhost/strata-poly:0.2.20-poly.7`), now serving **Inkling 2 Mini UD-Q4_K_XL** with
 `FAMILY=inkling MODEL=UD-Q4_K_XL CONTEXT=524288 VISION=cpu GGUF_DIR=/models/inkling
 DRAFTING=auto PARALLEL=1` on the RTX 5070 8GB. The engine is reachable directly on `:8080`;
-LiteLLM's old `tiel-coder-35b` entry was removed 2026-10-26. The Tiel-era plan/runbook is
-`ai/plans/strata-laptop-tiel.md` (historical).
+LiteLLM's old `tiel-coder-35b` entry was removed 2026-10-26. The Tiel-era plan/runbook was
+`ai/plans/strata-laptop-tiel.md` — removed 2026-12-04, git history retains it.
 
 **v0.2.20 layout and image build (2026-11-30).** PolyStrata's source moved: `setup.py` is
 `terminal/setup.py`, the engine source is `engine/`, and the container is "Terminal + an
@@ -2978,7 +2978,8 @@ probe will not see `:8080` — it probes `:8081`/`:8082`.
 
 **Strata numbers now exist — see the desktop section below.** Every other performance
 figure in this file is llama.cpp, on the laptop. The desktop's Strata tier was first
-measured 2026-10-18 (`ai/reports/strata-report-2026-10-18.md`); the numbers and their
+measured 2026-10-18 (the `ai/reports/strata-report-2026-10-18.md` snapshot was removed
+2026-12-04; git history retains it); the numbers and their
 caveats live in [Measured performance — desktop Strata](#measured-performance--desktop-strata-2026-10-18).
 
 ### When to run what

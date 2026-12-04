@@ -56,8 +56,8 @@ Secrets in `ai/litellm.env`, models in `$LLAMA_MODELS_DIR`.
 There is no Open WebUI compose service, volume or profile; `OPENAI_API_KEY` and
 `SERVER_API_KEY` are gone from `ai/litellm.env`. `LITELLM_MASTER_KEY` is the single
 gateway bearer token, and `STRATA_API_KEY` authenticates the local Strata services.
-Historical cleanup commands in `strata_plan.md` and the 2026-10-18 report are records,
-not current deployment steps.
+Historical cleanup commands in `strata_plan.md` and the 2026-10-18 report (both removed
+2026-12-04, git history retains them) are records, not current deployment steps.
 
 ## Desktop: Strata + Swift 1.5 (Qwen3.8-Flash-Next)
 
@@ -246,7 +246,7 @@ container as the path until it is proven. The reverse direction is the same: unl
 
 The Tiel-era A/B (2026-10-19: strata-poly deep decode ~90% faster than llama.cpp at
 equal correctness) is history with the model, not a current number; it lives in git
-history and `ai/plans/strata-laptop-tiel.md`.
+history (the `ai/plans/strata-laptop-tiel.md` runbook was removed 2026-12-04).
 
 ## Whisper ASR (whisper.cpp, CPU)
 
