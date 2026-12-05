@@ -30,7 +30,22 @@ load and thermals. `—` means the field was not recorded, not zero.
 | `lfm3-omni-2b` Q8_0 (audio+vision, 32K) | llama.cpp (llama-swap, Arc iGPU) | 30.2K | 1778 t/s | — | 34.0 (27.6 @30.2K) | — | — | 2026-12-04 — on request, ttl 600; ~3.4 GiB Arc + 0.45 GiB host |
 | `gemma-4-e2b` (32K, Q4_K_M, f16 KV) | llama.cpp (llama-swap, Arc iGPU) | ~6.5K | 713 t/s | — | 14.4 | 17.4 | — | 2026-12-04 — on request, ttl 600; ~3.5 GB while loaded |
 | `embeddinggemma-2` | llama.cpp (Arc iGPU) | — | — | — | — | — | — | 2026-12-04 — embeddings only, ~3.5 GB RAM; no throughput figure |
-| `qwen4-35b-a3b` (UD-IQ4_XS, 524288 window) | strata (CUDA, `laptop_strata`) | — | — | — | — | — | — | wired 2026-12-04, **not started** — no measurement yet |
+| `qwen4-35b-a3b-laptop` (UD-IQ4_XS, laptop-local `strata_nvda`) | strata (CUDA) | 4K (4,105) | 1776.4 t/s | 2.3 s | 85.4 | 85.8 | —/79% | 2026-12-05 — ctx-sweep via laptop gateway; 256 gen tokens; 4K control 1850.4 t/s / 82.3 deep |
+| `qwen4-35b-a3b-laptop` (UD-IQ4_XS, laptop-local `strata_nvda`) | strata (CUDA) | 8K (8,204) | 1855.6 t/s | 4.4 s | 84.5 | 83.2 | —/81% | 2026-12-05 — ctx-sweep, cache_n=0 |
+| `qwen4-35b-a3b-laptop` (UD-IQ4_XS, laptop-local `strata_nvda`) | strata (CUDA) | 16K (16,152) | 1880.5 t/s | 8.6 s | 89.4 | 88.2 | —/75% | 2026-12-05 — ctx-sweep peak prefill |
+| `qwen4-35b-a3b-laptop` (UD-IQ4_XS, laptop-local `strata_nvda`) | strata (CUDA) | 32K (32,260) | 1863.9 t/s | 17.3 s | 88.6 | 85.9 | —/85% | 2026-12-05 — ctx-sweep, cache_n=0 |
+| `qwen4-35b-a3b-laptop` (UD-IQ4_XS, laptop-local `strata_nvda`) | strata (CUDA) | 64K (65,302) | 1825.9 t/s | 35.8 s | 78.3 | 85.3 | —/67% | 2026-12-05 — ctx-sweep, cache_n=0 |
+| `qwen4-35b-a3b-laptop` (UD-IQ4_XS, laptop-local `strata_nvda`) | strata (CUDA) | 128K (131,399) | 1744.7 t/s | 75.3 s | 76.6 | 89.8 | —/76% | 2026-12-05 — ctx-sweep, cache_n=0 |
+| `qwen4-35b-a3b-laptop` (UD-IQ4_XS, laptop-local `strata_nvda`) | strata (CUDA) | 256K (263,551) | 1607.8 t/s | 163.9 s | 70.4 | 85.4 | —/62% | 2026-12-05 — ctx-sweep, cache_n=0 |
+| `qwen4-35b-a3b-laptop` (UD-IQ4_XS, laptop-local `strata_nvda`) | strata (CUDA) | 500K (499,764) | 1392.5 t/s | 358.9 s | 69.3 | 85.2 | —/73% | 2026-12-05 — one 511K trial discarded; cache_n=0 |
+
+Laptop RAM at the current 524288 context (local engine `/metrics`, idle after the sweep):
+**58.0 / 66.8 GB host RAM used**, 7.96 / 8.55 GB VRAM used (669 MiB free), arena 16640 MiB,
+expert cache 1665 MiB, conversation cache 4.19 GB parked, `kv=int8`, `kv_resident=16384`.
+The GGUF reports 41 blocks with a full-attention interval of 4 (≈11 KV-bearing layers),
+2 KV heads × 256-byte key + 256-byte value → **≈11 KiB/token** of int8 KV outside the
+resident window: ≈5.9 GB at 524K, ≈2.9 GB at 262K, ≈1.5 GB at 131K. These are estimates
+from metadata, not a re-measurement at a smaller window. **No config was changed.**
 
 ## Desktop
 

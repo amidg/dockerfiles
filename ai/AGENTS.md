@@ -26,7 +26,9 @@ The configs are the source of truth for current flags. This table is the stable 
 | cloud | OpenCode Go | — | `https://opencode.ai/inference/go/v1` | `hy4-flash`, `deepseek-v4.1-flash`, embedding fallback, small auxiliary roles |
 
 Gateway aliases: desktop `qwen4-35b-a3b` → `strata_nvda:8080`, `qwen3.8-flash-next` →
-`strata_hip:8080`; laptop also declares `qwen4-35b-a3b-laptop` → `strata_nvda:8080`.
+`strata_hip:8080`; laptop declares `qwen4-35b-a3b-laptop` → the same shared
+`strata_nvda:8080`. **There is no laptop-local Strata service** — `laptop_strata` was
+removed from compose; do not reintroduce a second container for the laptop.
 `qwen3.8-flash-next` deliberately names Swift weights — do not rename it without the user.
 
 ## Invariants — do not cross these without a measured reason
