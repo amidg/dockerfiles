@@ -71,8 +71,23 @@ model_list:
 
   - model_name: qwen4-35b-a3b
     litellm_params:
+      model: openai/qwen4-35b-a3b
+      api_base: https://api.gusev.tech/v1
+      api_key: os.environ/LITELLM_MASTER_KEY
+      allowed_openai_params: ["reasoning_effort"]
+      timeout: 300
+      stream_timeout: 300
+    model_info:
+      max_input_tokens: 491520
+      max_output_tokens: 32768
+      cooldown_time: 300
+      allowed_fails_policy:
+        TimeoutErrorAllowedFails: 0
+
+  - model_name: qwen4-35b-a3b-laptop
+    litellm_params:
       model: openai/qwen4-35b-a3b-ud-iq4_xs
-      api_base: http://strata:8080/v1
+      api_base: http://laptop_strata:8080/v1
       api_key: sk-no-key-required
       timeout: 600
       stream_timeout: 600
@@ -84,6 +99,7 @@ router_settings:
   retry_after: 15
   fallbacks:
     - qwen3.8-flash-next: ["hy4-flash"]
+    - qwen4-35b-a3b: ["hy4-flash"]
     - embeddinggemma-2: ["gemini-embedding-2"]
     - hy4-flash: ["deepseek-v4.1-flash"]
   model_group_retry_policy:

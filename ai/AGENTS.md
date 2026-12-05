@@ -2,6 +2,12 @@
 
 Everything non-obvious about this stack lives here. Read before editing any config.
 
+> **Current names (2026-12-04):** desktop profile `strata` (was `server_home`) runs service
+> and container `strata` — NVIDIA Qwen4 — on host :8081; `server_work` runs service and
+> container `strata_hip` on :8080; the laptop service and container are `laptop_strata`
+> (was `strata_laptop` / `strata`) on :8080. `x-strata` is the shared compose anchor.
+> Older sections below keep the pre-rename names as history.
+
 ## Document structure — where things belong
 
 | file | contains | audience |
@@ -65,20 +71,20 @@ box on fallback.
 Two machines. The laptop's `laptop` profile runs the Arc iGPU llama-swap, LiteLLM and
 **one resident strata-poly process**; STT default is `whisper_cpp` on the CPU on both
 machines (LFM3 audio is on request only, never the default after long-file collapse); the RTX 5070 llama-swap is manual (`--profile
-nvidia_llama_cpp`) since 2026-10-20. The desktop runs two independent Strata processes at once: `strata_qwen4`
-(`server_home`, 5070 Ti CUDA, Qwen4-35B-A3B) and `strata` (`server_work`, 7900 XTX HIP,
+nvidia_llama_cpp`) since 2026-10-20. The desktop runs two independent Strata processes at once: `strata`
+(profile `strata`, 5070 Ti CUDA, Qwen4-35B-A3B) and `strata_hip` (`server_work`, 7900 XTX HIP,
 Swift 1.5 `qwen3.8-flash-next`, plus `whisper_cpp` on the CPU). They own separate
 containers and host ports (8081 and 8080); `ai/server_start.sh` was removed 2026-12-04.
-Start both with `podman-compose -f ai/compose.yml --profile server_home --profile server_work up -d`.
+Start both with `podman-compose -f ai/compose.yml --profile strata --profile server_work up -d`.
 Each advertises only what its device can run.
 
 | config | container | device | port | models |
 |---|---|---|---|---|
 | `llama-swap-nvidia.yaml` | `llama_swap_nvidia` | RTX 5070 8GB (laptop) | 8081 | `gemma-4-26b-a4b` (MTP, vision + mmproj, 131K, N=27, on-demand), `gemma-4-e4b` (MTP, vision, 128K, qat, q8_0 KV, on-demand fallback) — **not in the `laptop` profile since 2026-10-20; start with `--profile nvidia_llama_cpp`**; `tiel-coder-35b` removed 2026-12-03 |
 | `llama-swap-intel.yaml` | `llama_swap_intel` | Arc Pro iGPU (laptop) | 8082 | `embeddinggemma-2` (embeddings only) is preloaded and resident (`igpu`, `ttl: 0`). `gemma-4-e2b` and `lfm3-omni-2b` (Q8_0 + audio/vision projector, 32K) are on request (`igpu_ondemand`, `ttl: 600`); neither carries a Hermes role or a LiteLLM entry since 2026-12-04 — the five small roles moved to `hy4-flash` via OpenCode Go, see [The tiny tier](#the-tiny-tier-arc-igpu) |
-| `ghcr.io/niko1221/strata:0.2.27-cuda13` (upstream image) | `strata_qwen4` (compose service key `strata_qwen4`, `server_home`) | 5070 Ti 16GB (desktop) | 8081 → 8080 | `qwen4-35b-a3b` (`FAMILY=qwen4-35b-a3b MODEL=UD-IQ4_XS MODEL_PATH=/models/qwen4-35b-a3b-ud-iq4-xs`, 524288 ctx (gateway cap 491520, matching `qwen3.8-flash-next`), `KV=int8`, `VISION=cpu`, `DRAFTING=auto`, `STRATA_SET=ple-io=direct`, `STRATA_RAM_KEEP_GIB=8`) — runs beside the AMD service; gateway name `qwen4-35b-a3b` → `http://strata_qwen4:8080/v1` |
-| `ghcr.io/niko1221/strata:0.2.21-rocm-gfx110x` (upstream, engine 0.1.67) | `strata` (compose service key `strata_hip`) | 7900 XTX 24GB (desktop) — `server_work`, HIP gfx1100, 20GB VRAM cap | 8080 | the same `qwen3.8-flash-next` weights/config (Swift 1.5 IQ3_S), own data dir `/var/mnt/data/llama/strata-hip`; `whisper_cpp` (CPU) runs beside it |
-| `ghcr.io/niko1221/strata:0.2.27-cuda13` (upstream image) | `strata` (compose service key `strata_laptop`) | RTX 5070 8GB (laptop) | 8080 | **Qwen4-35B-A3B UD-IQ4_XS** (`FAMILY=qwen4-35b-a3b MODEL=UD-IQ4_XS MODEL_PATH=/models/qwen4-35b-a3b-ud-iq4-xs`, 524288 ctx, `KV=int8`, `VISION=cpu`, `DRAFTING=auto`, `STRATA_SET=ple-io=direct`, `STRATA_RAM_KEEP_GIB=8`) — wired 2026-12-04, **not started**; pinned 0.2.27 (q4-lite engine 0.1.74, no engine change from 0.2.26); 0.2.27 notes a UD-GGUF + vision load limit in the app (#7905) |
+| `ghcr.io/niko1221/strata:0.2.27-cuda13` (upstream image) | `strata` (compose service key `strata`, profile `strata`) | 5070 Ti 16GB (desktop) | 8081 → 8080 | `qwen4-35b-a3b` (`FAMILY=qwen4-35b-a3b MODEL=UD-IQ4_XS MODEL_PATH=/models/qwen4-35b-a3b-ud-iq4-xs`, 524288 ctx (gateway cap 491520, matching `qwen3.8-flash-next`), `KV=int8`, `VISION=cpu`, `DRAFTING=auto`, `STRATA_SET=ple-io=direct`, `STRATA_RAM_KEEP_GIB=8`) — runs beside `strata_hip`; gateway name `qwen4-35b-a3b` → `http://strata:8080/v1` |
+| `ghcr.io/niko1221/strata:0.2.21-rocm-gfx110x` (upstream, engine 0.1.67) | `strata_hip` (compose service key `strata_hip`) | 7900 XTX 24GB (desktop) — `server_work`, HIP gfx1100, 20GB VRAM cap | 8080 | the same `qwen3.8-flash-next` weights/config (Swift 1.5 IQ3_S), own data dir `/var/mnt/data/llama/strata-hip`; `whisper_cpp` (CPU) runs beside it |
+| `ghcr.io/niko1221/strata:0.2.27-cuda13` (upstream image) | `laptop_strata` (compose service key `laptop_strata`) | RTX 5070 8GB (laptop) | 8080 | **Qwen4-35B-A3B UD-IQ4_XS** (`FAMILY=qwen4-35b-a3b MODEL=UD-IQ4_XS MODEL_PATH=/models/qwen4-35b-a3b-ud-iq4-xs`, 524288 ctx, `KV=int8`, `VISION=cpu`, `DRAFTING=auto`, `STRATA_SET=ple-io=direct`, `STRATA_RAM_KEEP_GIB=8`) — wired 2026-12-04, **not started**; pinned 0.2.27 (q4-lite engine 0.1.74, no engine change from 0.2.26); 0.2.27 notes a UD-GGUF + vision load limit in the app (#7905) |
 
 ## Strata on the desktop — promoted 2026-10-17, Swift 1.5 weights 2026-10-18
 

@@ -17,7 +17,7 @@ model_list:
   - model_name: qwen3.8-flash-next
     litellm_params:
       model: openai/swift-1.5-iq3_s
-      api_base: http://strata:8080/v1
+      api_base: http://strata_hip:8080/v1
       api_key: os.environ/STRATA_API_KEY
       allowed_openai_params: ["reasoning_effort"]
       timeout: 300
@@ -72,7 +72,7 @@ model_list:
   - model_name: qwen4-35b-a3b
     litellm_params:
       model: openai/qwen4-35b-a3b-ud-iq4_xs
-      api_base: http://strata_qwen4:8080/v1
+      api_base: http://strata:8080/v1
       api_key: os.environ/STRATA_API_KEY
       allowed_openai_params: ["reasoning_effort"]
       timeout: 600
@@ -85,6 +85,7 @@ router_settings:
   retry_after: 15
   fallbacks:
     - qwen3.8-flash-next: ["hy4-flash"]
+    - qwen4-35b-a3b: ["hy4-flash"]
     - embeddinggemma-2: ["gemini-embedding-2"]
     - hy4-flash: ["deepseek-v4.1-flash"]
   model_group_retry_policy:
