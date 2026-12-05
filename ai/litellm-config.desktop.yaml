@@ -43,7 +43,7 @@ model_list:
   - model_name: qwen4-35b-a3b
     litellm_params:
       model: openai/qwen4-35b-a3b-ud-iq4_xs
-      api_base: http://strata_nvda:8081/v1
+      api_base: http://strata_nvda:8080/v1
       api_key: os.environ/STRATA_API_KEY
       allowed_openai_params: ["reasoning_effort"]
       timeout: 600
