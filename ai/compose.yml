@@ -101,7 +101,7 @@ services:
       - ZES_ENABLE_SYSMAN=1
 
   # strata desktop
-  strata:
+  strata_nvda:
     profiles:
       - strata
     <<: *strata_common
