@@ -17,9 +17,8 @@ export STRATA_DATA_DIR=/var/mnt/data/llama/strata    # same path on both machine
 # of the laptop profile; --profile nvidia_llama_cpp still starts it alone)
 podman-compose -f ai/compose.yml --profile laptop up -d --build
 
-# desktop — one profile at a time; the script brings both stacks down first:
-./ai/server_start.sh home   # Strata on the 5070 Ti (Swift 1.5 IQ2_XS, 262K)
-./ai/server_start.sh work   # Strata on the 7900 XTX (HIP, 20GB VRAM cap) + whisper_cpp on the CPU
+# desktop — both engines at once: NVIDIA Qwen4 (5070 Ti) + AMD Swift (7900 XTX)
+podman-compose -f ai/compose.yml --profile server_home --profile server_work up -d
 ```
 
 Building the desktop engines (first use and after a submodule bump; compiles from the pinned
@@ -139,9 +138,9 @@ build is the HIP image (~10 GB of TheRock wheels inside it):
 
 ```bash
 mkdir -p /var/mnt/data/llama/strata-hip
-podman-compose -f ai/compose.yml --profile server_work build strata_hip   # 20-40 min
-./ai/server_start.sh work   # brings home down first, starts strata_hip + whisper_cpp
-podman logs -f strata       # first setup: image encoder, expert profile, then the arena
+podman-compose -f ai/compose.yml --profile server_home --profile server_work up -d
+podman logs -f strata_hip       # AMD Swift first setup: image encoder, profile, arena
+podman logs -f strata_qwen4     # NVIDIA Qwen4 first setup (needs staged shards)
 ```
 
 Check the HIP wiring on first boot: `podman logs strata | grep -i 'hip\|hipBLASLt tuning table'`
@@ -270,8 +269,8 @@ export LLAMA_MODELS_DIR=/var/mnt/data/llama/models
 podman-compose -f ai/compose.yml --profile laptop up -d whisper_cpp
 ```
 
-On the desktop use `--profile server_home` or `--profile server_work`; `ai/server_start.sh`
-starts it with the chosen profile. The container does not download weights — fetch the GGUF
+On the desktop both profiles can run at once:
+`podman-compose -f ai/compose.yml --profile server_home --profile server_work up -d`. The container does not download weights — fetch the GGUF
 once with upstream's script and put it under `$LLAMA_MODELS_DIR/whisper/`:
 
 ```bash
@@ -358,7 +357,7 @@ Direct names, no aliases. The laptop and the desktop serve different names — a
 | `embeddinggemma-2` | laptop | llama-swap, Arc iGPU | embeddings |
 | `gemma-4-e2b` | laptop | llama-swap, Arc iGPU, 32K, Q4_K_M, `--reasoning off`, vision | on request only (`ttl: 600`); no Hermes role uses it and no LiteLLM entry since 2026-12-04 |
 | `lfm3-omni-2b` | laptop | llama-swap, Arc iGPU, 32K, Q8_0, audio+vision | on request only (`ttl: 600`); no Hermes role and no LiteLLM entry since 2026-12-04 (small roles went to `hy4-flash` on OpenCode Go); audio measured but not default STT (long files collapse) |
-| `qwen4-35b-a3b` | laptop | Strata 0.2.26 q4-lite, RTX 5070 8GB + RAM offload, `UD-IQ4_XS`, 524288 ctx, `KV=int8`, engram shard on SSD, `VISION=cpu` with `mmproj-BF16.gguf`, MTP auto | **wired 2026-12-04, not started** — replaces Inkling 2 Mini in `strata_laptop`; gateway route is laptop-only |
+| `qwen4-35b-a3b` | laptop | Strata 0.2.27 q4-lite, RTX 5070 8GB + RAM offload, `UD-IQ4_XS`, 524288 ctx, `KV=int8`, engram shard on SSD, `VISION=cpu` with `mmproj-BF16.gguf`, MTP auto | **wired 2026-12-04, not started** — replaces Inkling 2 Mini in `strata_laptop`; gateway route is laptop-only; 0.2.27 notes a UD-GGUF + vision load limit in the app (#7905) |
 | `glm-5.3-flash` | **OpenCode Go** (cloud) | `https://opencode.ai/inference/go/v1`, capped 262K/32K | cloud fallback for `qwen3.8-flash-next` on both machines |
 | `deepseek-v4.1-flash` | **OpenCode Go** (cloud) | same endpoint, capped 262K/32K | second hop for `qwen3.8-flash-next` on both machines |
 | `mimo-v2.6-flash` | **OpenCode Go** (cloud) | same endpoint, capped 262K/32K | `web_extract` target, `gemma-4-e2b`'s fallback; cheapest Go model |
