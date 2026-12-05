@@ -166,7 +166,7 @@ services:
 
   whisper_cpp:
     profiles:
-      - laptop
+      - whisper
     image: ghcr.io/ggml-org/whisper.cpp:main
     container_name: whisper_cpp
     restart: unless-stopped
