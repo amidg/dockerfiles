@@ -24,6 +24,14 @@ x-strata: &strata_common
     - STRATA_ALLOWED_HOSTS=strata,strata_hip,laptop_strata
     - API_KEY=sk-strata-hMg-yYcSKJUPs3rODHaNwHfbBXNwpzZt
 
+x-strata-nvda: &strata_nvda_base
+  <<: *strata_common
+  volumes:
+    - ${LLAMA_MODELS_DIR:-${HOME}/.llama/models}:/models:z
+    - ${STRATA_DATA_DIR:-/var/mnt/data/llama/strata}:/data:z
+  ports:
+    - 8081:8080
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -102,15 +110,31 @@ services:
 
   # strata desktop
   strata_nvda:
+    <<: *strata_nvda_base
     profiles:
       - strata
-    <<: *strata_common
     container_name: strata_nvda
-    volumes:
-      - ${LLAMA_MODELS_DIR:-${HOME}/.llama/models}:/models:z
-      - ${STRATA_DATA_DIR:-/var/mnt/data/llama/strata}:/data:z
-    ports:
-      - 8081:8080
+
+  # strata laptop
+  strata_laptop:
+    <<: *strata_nvda_base
+    profiles:
+      - strata_laptop
+    container_name: strata_laptop
+    environment:
+      - no_proxy=localhost,127.0.0.1
+      - MODEL=UD-IQ4_XS
+      - FAMILY=qwen4-35b-a3b
+      - MODEL_PATH=/models/qwen4-35b-a3b-ud-iq4-xs
+      - CONTEXT=262144
+      - VISION=cpu
+      - KV=int8
+      - DRAFTING=auto
+      - PARALLEL=1
+      - STRATA_SET=ple-io=direct
+      - STRATA_RAM_KEEP_GIB=8
+      - STRATA_ALLOWED_HOSTS=strata,strata_hip,laptop_strata
+      - API_KEY=***
 
   strata_hip:
     profiles:
