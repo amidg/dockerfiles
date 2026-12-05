@@ -19,18 +19,18 @@ The configs are the source of truth for current flags. This table is the stable 
 |---|---|---|---|---|
 | desktop, RTX 5070 Ti 16 GB + 96 GB RAM | Strata CUDA (`0.2.27-cuda13`, q4-lite engine) | `strata_nvda` (`strata`) | 8081 → 8080 | `qwen4-35b-a3b` = UD-IQ4_XS, 524288 ctx, `KV=int8`, `VISION=cpu`, MTP auto, `PARALLEL=1` |
 | desktop, 7900 XTX 24 GB (drives the display) | Strata HIP (image pinned in `compose.yml`) | `strata_hip` (`server_work`) | 8080 | `qwen3.8-flash-next` = Swift 1.5 IQ3_S, 524288 ctx, `KV=k8v4`, `VISION=cpu`, 48 GiB arena pin, 4096 MiB VRAM reserve |
-| laptop, RTX 5070 8 GB + host RAM | Strata CUDA (same compose service as desktop, separate instance) | `strata_nvda` (`strata`) | 8081 → 8080 | `qwen4-35b-a3b-laptop` = UD-IQ4_XS, 524288 ctx, `KV=int8`, `VISION=cpu` |
-| laptop, RTX 5070 8 GB | llama.cpp via llama-swap, on demand | `llama_swap_nvidia` (`nvidia_llama_cpp`) | 8081 | `gemma-4-26b-a4b`, `gemma-4-e4b`; **mutually exclusive with local `strata_nvda` on :8081**; supports `POST /api/models/unload` with a JSON body |
+| laptop, RTX 5070 8 GB + host RAM | Strata CUDA (dedicated `strata_laptop` service) | `strata_laptop` (`strata_laptop`) | 8081 → 8080 | `qwen4-35b-a3b-laptop` = UD-IQ4_XS, 262144 ctx, `KV=int8`, `VISION=cpu` |
+| laptop, RTX 5070 8 GB | llama.cpp via llama-swap, on demand | `llama_swap_nvidia` (`nvidia_llama_cpp`) | 8081 | `gemma-4-26b-a4b`, `gemma-4-e4b`; **mutually exclusive with local `strata_laptop` on :8081**; supports `POST /api/models/unload` with a JSON body |
 | laptop, Arc Pro iGPU | llama.cpp via llama-swap | `llama_swap_intel` (`laptop`) | 8082 | `embeddinggemma-2` resident, `gemma-4-e2b` / `lfm3-omni-2b` on request |
 | both, CPU | whisper.cpp | `whisper_cpp` (`whisper`, in all profiles) | 8083 | STT; Hermes calls it directly, **not** through LiteLLM |
 | both | LiteLLM gateway | `litellm` (laptop) / `litellm_server` (desktop) | 4000 | aliases, retries and fallbacks from `litellm-config.{laptop,desktop}.yaml` |
 | cloud | OpenCode Go | — | `https://opencode.ai/inference/go/v1` | `hy4-flash`, `deepseek-v4.1-flash`, embedding fallback, small auxiliary roles |
 
 Gateway aliases: desktop `qwen4-35b-a3b` → `strata_nvda:8080`, `qwen3.8-flash-next` →
-`strata_hip:8080`; laptop declares `qwen4-35b-a3b-laptop` → its own local
-`strata_nvda:8080`. `laptop_strata` was removed; each machine runs `strata_nvda` as a
-separate container from the same compose service. On :8081 the laptop runs either
-`strata_nvda` or `llama_swap_nvidia`, never both.
+`strata_hip:8080`; laptop declares `qwen4-35b-a3b-laptop` → its local
+`strata_laptop:8080`. The laptop runs a dedicated `strata_laptop` service — same image and
+weights as desktop `strata_nvda`, capped at 262144 ctx to save host RAM. On :8081 the
+laptop runs either `strata_laptop` or `llama_swap_nvidia`, never both.
 `qwen3.8-flash-next` deliberately names Swift weights — do not rename it without the user.
 
 ## Invariants — do not cross these without a measured reason
@@ -61,7 +61,7 @@ export STRATA_DATA_DIR=/var/mnt/data/llama/strata
 export STRATA_WORK_DATA_DIR=/var/mnt/data/llama/strata-hip
 
 # laptop
-podman-compose -f ai/compose.yml --profile laptop up -d --build
+podman-compose -f ai/compose.yml --profile laptop --profile strata_laptop up -d --build
 # desktop, both engines plus the gateway
 podman-compose -f ai/compose.yml --profile strata --profile server_work up -d
 
