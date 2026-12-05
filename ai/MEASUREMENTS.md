@@ -1,0 +1,181 @@
+# MEASUREMENTS
+
+Source of truth for throughput numbers on these two machines. `AGENTS.md` keeps the rules,
+rationale and rejected options; this file keeps the numbers. Harness:
+[amidg/llm-benchmarking](https://github.com/amidg/llm-benchmarking). The qwen4 context sweep
+raw data is `llm-benchmarking/ctx-sweep-20261205/gateway.json`.
+
+| column | meaning |
+|---|---|
+| Model / config | model and the flags needed to interpret the number (quant, N, ubatch, context window, MTP) |
+| Engine | `strata` (desktop CUDA), `strata (HIP)` (desktop AMD), `strata-poly` (laptop, removed), `llama.cpp` (llama-swap), `whisper.cpp` (ASR) |
+| Context | prompt tokens actually read; `~6.5K` is the `llmbench.py perf` default, `~8.6K` the 280-line perf prompt at a 262K window; longctx rows show the real count |
+| Prefill | prompt tokens/s |
+| Time | prompt-read seconds, where recorded |
+| Deep decode | tok/s continuing from the long prompt — the number that matters for an agent turn |
+| Shallow decode | tok/s from a fresh short prompt (`tg128`-equivalent) |
+| MTP acc | draft acceptance, shallow/deep; `—/77%` means only deep was recorded |
+| Date / notes | measurement date plus VRAM, capability and caveat qualifiers |
+
+Only compare rows measured in the same session: absolute throughput drifts 20-30% with
+load and thermals. `—` means the field was not recorded, not zero.
+
+## Laptop
+
+| Model / config | Engine | Context | Prefill | Time | Deep decode | Shallow decode | MTP acc | Date / notes |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| `gemma-4-26b-a4b` (MTP, vision, 131K, N=27) | llama.cpp (llama-swap, RTX 5070) | ~6.5K | 1358 t/s | — | 35.0 | 34.8 | 62%/75% | 2026-10-18 — on-demand since; 6974 MiB at load, 7418 MiB after real 1280px image; tools/quality 4/4 |
+| `gemma-4-e4b` (MTP, vision, qat, q8_0 KV) | llama.cpp (llama-swap, RTX 5070) | ~6.5K | 3114 t/s | — | 134.8 | 143.5 | 50%/66% | 2026-10-18 — 7432 MiB; tools/quality 4/4 |
+| `gemma-4-e4b` (QAT Q4_K_XL, own projector, q8_0 KV) | llama.cpp (RTX 5070) | ~6.5K | 3275 t/s | — | 110-112 | — | 51%/70% | 2026-08-25 — standalone QAT measurement; 7432 MiB total |
+| `lfm3-omni-2b` Q8_0 (audio+vision, 32K) | llama.cpp (llama-swap, Arc iGPU) | 30.2K | 1778 t/s | — | 34.0 (27.6 @30.2K) | — | — | 2026-12-04 — on request, ttl 600; ~3.4 GiB Arc + 0.45 GiB host |
+| `gemma-4-e2b` (32K, Q4_K_M, f16 KV) | llama.cpp (llama-swap, Arc iGPU) | ~6.5K | 713 t/s | — | 14.4 | 17.4 | — | 2026-12-04 — on request, ttl 600; ~3.5 GB while loaded |
+| `embeddinggemma-2` | llama.cpp (Arc iGPU) | — | — | — | — | — | — | 2026-12-04 — embeddings only, ~3.5 GB RAM; no throughput figure |
+| `qwen4-35b-a3b` (UD-IQ4_XS, 524288 window) | strata (CUDA, `laptop_strata`) | — | — | — | — | — | — | wired 2026-12-04, **not started** — no measurement yet |
+
+## Desktop
+
+| Model / config | Engine | Context | Prefill | Time | Deep decode | Shallow decode | MTP acc | Date / notes |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| `qwen4-35b-a3b` (UD-IQ4_XS, 524288 window) | strata (CUDA, via LiteLLM :4000) | 4K (4,105) | 3848.7 t/s | 1.1 s | 196.4 | 172.9 | —/77% | 2026-12-05 — ctx-sweep, 256 gen tokens, cache_n=0; 4K recheck 3915 t/s / 192.8 deep |
+| `qwen4-35b-a3b` (UD-IQ4_XS, 524288 window) | strata (CUDA, via LiteLLM :4000) | 8K (8,201) | 4234.5 t/s | 1.9 s | 169.2 | 196.2 | —/66% | 2026-12-05 — ctx-sweep, 256 gen tokens, cache_n=0 |
+| `qwen4-35b-a3b` (UD-IQ4_XS, 524288 window) | strata (CUDA, via LiteLLM :4000) | 16K (16,156) | 4400.0 t/s | 3.7 s | 173.4 | 176.2 | —/67% | 2026-12-05 — ctx-sweep peak prefill |
+| `qwen4-35b-a3b` (UD-IQ4_XS, 524288 window) | strata (CUDA, via LiteLLM :4000) | 32K (32,260) | 4349.8 t/s | 7.4 s | 173.8 | 168.0 | —/77% | 2026-12-05 — ctx-sweep, 256 gen tokens, cache_n=0 |
+| `qwen4-35b-a3b` (UD-IQ4_XS, 524288 window) | strata (CUDA, via LiteLLM :4000) | 64K (65,299) | 4249.9 t/s | 15.4 s | 167.2 | 179.9 | —/66% | 2026-12-05 — ctx-sweep, 256 gen tokens, cache_n=0 |
+| `qwen4-35b-a3b` (UD-IQ4_XS, 524288 window) | strata (CUDA, via LiteLLM :4000) | 128K (131,400) | 3983.8 t/s | 33.0 s | 162.2 | 184.7 | —/74% | 2026-12-05 — ctx-sweep, 256 gen tokens, cache_n=0 |
+| `qwen4-35b-a3b` (UD-IQ4_XS, 524288 window) | strata (CUDA, via LiteLLM :4000) | 256K (263,549) | 3499.3 t/s | 75.3 s | 159.8 | 199.1 | —/76% | 2026-12-05 — ctx-sweep, 256 gen tokens, cache_n=0 |
+| `qwen4-35b-a3b` (UD-IQ4_XS, 524288 window) | strata (CUDA, via LiteLLM :4000) | 500K (499,761) | 2885.3 t/s | 173.2 s | 150.0 | 190.8 | —/62% | 2026-12-05 — gateway's advertised 491520 cap did not reject it; one 511K trial discarded |
+| `qwen3.8-flash-next` (Swift 1.5 IQ2_XS, direct :8080, r3) | strata (CUDA) | ~6.5K | 2036 t/s | — | 113.5 | 111.7 | 53%/71% | 2026-10-18 — tools/quality 4/4; longctx 49,998 tok @2392 t/s in 20.9 s; arena 33.0 GiB |
+| `qwen3.8-flash-next` (via LiteLLM :4000, r2) | strata (CUDA) | ~6.5K | 2039 t/s | — | 111.8 | 110.2 | 51%/68% | 2026-10-18 — gateway cost within round noise |
+| `qwen3.8-flash-next` (after context raised to 262144) | strata (CUDA) | ~8.6K (262K window) | 2041 t/s | — | 107.4 | 109.9 | 52%/65% | 2026-10-19 — tools/quality 4/4; arena unchanged at 33812 MiB |
+| `qwen3.8-flash-next` (longctx needle) | strata (CUDA) | 120,895 | — | ~45 s | 119.7-147.7 | — | — | 2026-10-19 — needle found; 83.8% expert-cache hit |
+| `qwen3.8-flash-next` (longctx needle) | strata (CUDA) | 197,451 | ~3230 t/s (engine) | 61 s | 132.1-156.3 | — | — | 2026-10-19 — needle found; 95.5% expert-cache hit; harness timings under-report Strata prompt counts |
+| `qwen3.8-flash-next` (upstream 0.2.21, direct :8080, r3) | strata (HIP) | ~6.5K | 1864 t/s | — | 99.0 | 90.6 | 61%/67% | 2026-11-24 — tools/quality 4/4; longctx 197,451 tok @2235 t/s in 88.3 s; real-image vision, approval PASS |
+| `qwen3.8-flash-next` (upstream 0.2.21, via gateway, r3) | strata (HIP) | ~6.5K | 1874 t/s | — | 99.2 | 89.2 | 56%/69% | 2026-11-24 — longctx 197,451 tok @2227 t/s in 88.7 s |
+
+## Legacy
+
+Old formats, retired models, tuning arms and abandoned configs. Kept so a rejected option
+is not re-proposed without its measurement. Values are transcribed as recorded; where the
+old table had no context field, `~6.5K` is the harness perf default.
+
+History in one line each — the "why" behind the rows below:
+
+- Desktop moved off llama.cpp to Strata: no quant of the 125B-A6B model fits 16 GB VRAM; Strata tiers hot experts in VRAM, the rest in pinned RAM, n-gram table on SSD.
+- `qwen3.8-flash-next` deliberately names Swift 1.5 weights — fewer thinking tokens than base; do not rename it without the user.
+- RDNA3 fork on the 7900 XTX bought +63% prefill but was abandoned 2026-11-24; upstream image is current.
+- NVFP4 rejected: ~80 GB RAM needed and slower decode than IQ2_XS; arena pin never above 48 GiB, desktop HIP keeps a 4096 MiB VRAM reserve.
+- Strata-poly on the laptop removed 2026-12-03; Tiel, Qwen3.6-35B, LFM2.5 retired; llama-swap on the 5070 is now on-demand.
+- MTP is the biggest win on the dGPU and Strata, a loss on the Arc iGPU — it needs batching slack that a bandwidth-saturated device lacks.
+- `deep` (generation after a long prompt) is the agent number; quoting shallow `decode` flattered configs that regress at depth.
+- ubatch 2048 buys prefill; 1024 is what makes 128K fit. Six CPU threads beat 12-16. `--load-mode none` doubles prefill when experts are CPU-resident.
+- KV `f16` on Arc was taken for precision, not speed (+4% deep inside noise); `q8_0` KV and `VISION=cpu` on Strata protect VRAM for the expert cache.
+- Strata long-context `timings` under-report prompt size; quote the engine log, not the harness fields.
+- Single-model prompt-cache hits produce `prompt_n=4` and fake prefill; sweep scripts must salt prompts and reject cached samples.
+- The `server_work` conversation-cache spill settings are an unmeasured candidate (12288 MiB is an estimate, not a result).
+
+| Model / config | Engine | Context | Prefill | Time | Deep decode | Shallow decode | MTP acc | Date / notes |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| `qwen3.8-flash-next` (rdna3 fork incumbent, engine 0.1.55) | strata (HIP, rdna3 fork) | ~6.5K | 1086 t/s | — | 94.9 | — | 53%/81% | 2026-11-05/09 — same-session gate; tools/quality 4/4, longctx found @120K |
+| `qwen3.8-flash-next` (fork Wave 0, image swap) | strata (HIP, rdna3 fork) | ~6.5K | 1144 t/s | — | 106.1 | — | 53%/69% | 2026-11-09 — prefill +5%, deep +12%; longctx 1348 t/s |
+| `qwen3.8-flash-next` (fork Wave 1, prompt proj + fused-IQ) | strata (HIP, rdna3 fork) | ~6.5K | 1361 t/s | — | 107.7 | — | 54%/78% | 2026-11-09 — prefill +19%; longctx 1666 t/s; fork later abandoned |
+| `qwen3.8-flash-next` (fork Wave 2, GDN) | strata (HIP, rdna3 fork) | ~6.5K | — | — | -5.1% vs incumbent | — | 51%/64% | 2026-11-09 — reverted; deep regression and acceptance -14 pts |
+| `qwen3.8-flash-next` (fork Wave 3, pipeline/GR/rings) | strata (HIP, rdna3 fork) | ~6.5K | 1880 t/s | — | 107.8 | — | 54%/73% | 2026-11-09 — prefill +38%, deep flat; longctx 2158 t/s; abandoned 2026-11-24 |
+| `qwen3.8-27b` (q5_0/q4_1, ub2048) | llama.cpp (7900 XTX) | ~6.5K | 743 t/s | — | 63.9 | 52.0 | 51%/82% | retired 2026-10-17 — tools/quality 4/4 |
+| `qwen3.8-27b` (q5_0/q4_1, ub1024) | llama.cpp (7900 XTX) | ~6.5K | 731 t/s | — | 62.8 | 52.2 | 52%/80% | retired 2026-10-17 — tools/quality 4/4 |
+| `qwen3.8-27b` (q4_0/q4_0, ub1024) | llama.cpp (7900 XTX) | ~6.5K | 735 t/s | — | 60.4 | 52.3 | 51%/73% | retired 2026-10-17 — tools/quality 4/4 |
+| `qwen3.8-27b` (q4_0/q4_0, ub512) | llama.cpp (7900 XTX) | ~6.5K | 721 t/s | — | 61.4 | 51.0 | 48%/76% | retired 2026-10-17 — tools/quality 4/4 |
+| `qwen3.6-35b` (as shipped, ncmoe 5, ub2048, presence penalty) | llama.cpp (7900 XTX) | ~6.5K | 2265 t/s | — | 53.0 | 43.4 | 57%/75% | retired 2026-10-17 |
+| `qwen3.6-35b` (ncmoe 5, ub1024) | llama.cpp (7900 XTX) | ~6.5K | 1989 t/s | — | 54.1 | 44.2 | 53%/76% | retired 2026-10-17 |
+| `qwen3.6-35b` (ncmoe 3, ub1024) | llama.cpp (7900 XTX) | ~6.5K | 2177 t/s | — | 66.7 | 59.6 | 59%/75% | retired 2026-10-17 |
+| `qwen3.6-35b` (ncmoe 1, ub1024) | llama.cpp (7900 XTX) | ~6.5K | 2488 t/s | — | 89.4 | 82.1 | 53%/72% | retired 2026-10-17 |
+| `qwen3.6-35b` (no ncmoe, ub1024) | llama.cpp (7900 XTX) | ~6.5K | 2094 t/s | — | 150.4 | 142.7 | 60%/73% | retired 2026-10-17 |
+| `qwen3.6-35b` (promoted: no ncmoe, ub1024, temp 0.6) | llama.cpp (7900 XTX) | ~6.5K | 2115 t/s | — | 177.6 | 163.2 | 63%/80% | retired 2026-10-17 |
+| `qwen3.8-27b` (effort none/low/medium/xhigh) | llama.cpp (7900 XTX) | ~6.5K | — | — | — | — | — | retired 2026-10-17 — reasoning chars 0/1535/1615/12226; completion tokens direct/860/1165/3551; 2 of 3 hit the 4096 cap at xhigh |
+| `tiel-coder-35b` (strata-poly, 131K, UD-Q3_K_XL, vision on CPU) | strata-poly (laptop) | ~6.5K | 1704 t/s | — | 63.3-65.1 (51.2 r1 warm-up) | 59.7 | 60-81%/80-92% | 2026-10-19 — resident; 7544 MiB; 50K longctx 50,173 tok @1338 t/s in 37.5 s; tool/quality/approval all pass; removed 2026-12-03 |
+| `tiel-coder-35b` (llama.cpp :8081 control) | llama.cpp (laptop RTX 5070) | ~6.5K | 1638 t/s | — | 32.6/34.5/33.5 | 26.7 | 44-52%/81% | 2026-10-19 — 50K longctx 49,968 tok @1451 t/s in 34.4 s |
+| `tiel-coder-35b` (default agent, MTP, 131K, N=35, ub2048) | llama.cpp (llama-swap, RTX 5070) | ~6.5K | 1442 t/s | — | 40.1 | 31.7 | 47%/81% | 2026-10-18 — 7262 MiB at load, 7316 after image; 50K longctx 50,173 @1458 t/s in 34.4 s; 1-shot coding 30.8 s |
+| `qwen3.6-35b` (Q3_K_XL, MTP, deleted 2026-10-19) | llama.cpp (llama-swap, RTX 5070) | ~6.5K | 1533 t/s | — | 39.9 | 33.3 | 56%/84% | 2026-10-18 — 7040 MiB at load, 7424 after image; 50K longctx 49,968 @1513 t/s in 33 s; 1-shot coding 61.6 s |
+| `lfm2.5-24b` (retired, weights deleted) | llama.cpp (RTX 5070) | ~6.5K | 1804-2032 t/s | — | 33.9-37.3 | 39.6-41.3 | — | retired 2026-10-18 — ~7278 MiB |
+| `tiel-coder-35b` (retired, weights deleted) | llama.cpp (RTX 5070) | ~6.5K | 897 t/s | — | 40.5 | 38.1 | 47%/55% | retired 2026-10-18 — 7402 MiB, RSS 18.6 GB |
+| `qwen3.6-35b` (retired, MTP, 128K) | llama.cpp (RTX 5070) | 128K | 991 t/s | — | 46.3 (36.9 @118K) | 41.2 | — | retired 2026-10-17 — ~7275 MiB |
+| no-MTP control (arm removed) | llama.cpp (RTX 5070) | ~6.5K | 410 t/s | — | 29.7 | 35.3 | — | historical — ~6100 MiB |
+| `gemma-4-26b` (retired, MTP, vision, 128K) | llama.cpp (RTX 5070) | 128K | 1267 t/s | — | 26.3 | 25.3 | — | retired — ~7105 MiB |
+| `lfm2.5-24b` (QAD Q4_0, N=24) | llama.cpp (RTX 5070) | ~6.5K | 1804 t/s | 26.5 s | 37.3 | 41.3 | — | retired 2026-10-18 — 45.9K longctx @1732 t/s; tools/quality 4/4 |
+| `qwen3.6-35b` (MTP, N=35) | llama.cpp (RTX 5070) | ~6.5K | 883 t/s | 56.1 s | 34.6 | 30.8 | — | retired 2026-10-18 — 50.0K longctx @891 t/s; tools/quality 4/4 |
+| `tiel-coder-35b` (MTP, N=35) | llama.cpp (RTX 5070) | ~6.5K | 894 t/s | — | 37.5 | 34.8 | 46%/55% | retired 2026-10-18 — 50.2K longctx @891 t/s; tools/quality 4/4 |
+| `lfm2.5-24b` (no MTP, N=24) | llama.cpp (RTX 5070) | ~6.5K | 1918 t/s | — | 44.7 | 43.7 | — | retired 2026-10-18 — 45.9K longctx @1805 t/s; tools/quality 4/4 |
+| `qwen3.6-35b` (MTP, N=35) | llama.cpp (RTX 5070) | ~6.5K | 939 t/s | — | 46.9 | 43.1 | 68%/78% | retired 2026-10-18 — 50.0K longctx @929 t/s; tools/quality 4/4 |
+| `gemma-4-26b-a4b` (N=25) | llama.cpp (llama-swap, RTX 5070) | ~6.5K | — | — | — | — | — | 2026-10-18 — 7788 MiB at load; real 1280px image not tested, above budget |
+| `gemma-4-26b-a4b` (N=26) | llama.cpp (llama-swap, RTX 5070) | ~6.5K | — | — | 35.7 | — | 62%/75% | 2026-10-18 — 7382 MiB, 769 free; real 1280px image crashed, HTTP 502 |
+| `gemma-4-26b-a4b` (N=27, promoted) | llama.cpp (llama-swap, RTX 5070) | ~6.5K | — | — | 35.0 | — | 62%/75% | 2026-10-18 — 6974 MiB; real 1280px image passed, ends 7418 MiB |
+| `gemma-4-26b-a4b` (n-max 1) | llama.cpp (RTX 5070) | ~6.5K | — | — | 32.2 | 32.9 | 73%/87% | 2026-10-18 — draft-depth tuning arm |
+| `gemma-4-26b-a4b` (n-max 2, promoted) | llama.cpp (RTX 5070) | ~6.5K | — | — | 35.7 | 34.7 | 62%/75% | 2026-10-18 — tools/quality 4/4 |
+| `gemma-4-26b-a4b` (n-max 3) | llama.cpp (RTX 5070) | ~6.5K | — | — | 37.3 | 31.6 | 52%/79% | 2026-10-18 — tools/quality 4/4; not promoted |
+| `qwen3.6-35b` (projector on GPU, N=37) | llama.cpp (RTX 5070) | ~6.5K | 1197 t/s | — | 36.0 | — | 59%/78% | 2026-10-18 — 7784 MiB; 1280px image PASS with 519 MiB free |
+| `qwen3.6-35b` (no projector, N=35) | llama.cpp (RTX 5070) | ~6.5K | 1210 t/s | — | 38.0 | — | 56%/79% | 2026-10-18 — 7040 MiB; image check rejected though clean |
+| `qwen3.6-35b` (projector on CPU, promoted) | llama.cpp (RTX 5070) | ~6.5K | 1213 t/s | — | 39.8 | — | 65%/79% | 2026-10-18 — N=35, 7040 MiB, 1280px PASS with 1405 MiB free in ~40 s |
+| `qwen3.6-35b` (N=34, mmproj, MTP) | llama.cpp (dGPU + CPU experts) | ~6.5K | 454 t/s | — | 31.4 | 37.2 | — | historical — 6947 MiB |
+| `qwen3.6-35b` (N=33, mmproj, MTP) | llama.cpp (dGPU + CPU experts) | ~6.5K | 461 t/s | — | 31.8 | 37.3 | — | historical — ~7452 MiB |
+| `qwen3.6-35b` (N=31, no mmproj) | llama.cpp (dGPU + CPU experts) | ~6.5K | 483 t/s | — | 31.7 | 38.8 | — | historical — ~6100 MiB; N is nearly free without MTP |
+| `qwen3.6-35b` (N=34, MTP) | llama.cpp (dGPU + CPU experts) | ~6.5K | 1329 t/s | — | 47.6 | 43.3 | — | historical — MTP makes N expensive |
+| `qwen3.6-35b` (N=38, MTP) | llama.cpp (dGPU + CPU experts) | ~6.5K | 1278 t/s | — | 44.3 | 39.3 | — | historical |
+| `qwen3.6-35b` (64K, N=34, ub2048) | llama.cpp (dGPU + CPU experts) | 64K | 1322 t/s | — | 47.1 | — | 77% @depth | 2026-08-06 — 442 MiB free |
+| `qwen3.6-35b` (96K, N=34, ub2048) | llama.cpp (dGPU + CPU experts) | 96K | — | — | — | — | — | 2026-08-06 — OOM |
+| `qwen3.6-35b` (96K, N=35, ub2048) | llama.cpp (dGPU + CPU experts) | 96K | 1316 t/s | — | 46.0 | — | 77% | 2026-08-06 — 390 MiB free |
+| `qwen3.6-35b` (96K, N=34, ub1024) | llama.cpp (dGPU + CPU experts) | 96K | 1004 t/s | — | 48.1 | — | 80% | 2026-08-06 — 408 MiB free |
+| `qwen3.6-35b` (128K, N=34, ub1024) | llama.cpp (dGPU + CPU experts) | 128K | — | — | — | — | — | 2026-08-06 — OOM |
+| `qwen3.6-35b` (128K, N=34, ub512) | llama.cpp (dGPU + CPU experts) | 128K | — | — | — | — | — | 2026-08-06 — 294 MiB free, surrenders 3x prefill |
+| `qwen3.6-35b` (128K, N=35, ub1024, promoted) | llama.cpp (dGPU + CPU experts) | 128K | 989 t/s | — | 46.8 | — | 78% | 2026-08-06 — 468 MiB free |
+| `qwen3.6-35b` (128K, N=36, ub1024) | llama.cpp (dGPU + CPU experts) | 128K | 975 t/s | — | 43.5 | — | 71% | 2026-08-06 — 932 MiB free |
+| `qwen3.6-35b` (threads unset, 16 spawned) | llama.cpp (CPU experts) | ~6.5K | 448 t/s | — | 30.5 | 34.2 | — | historical |
+| `qwen3.6-35b` (14 threads, strict 0-13) | llama.cpp (CPU experts) | ~6.5K | 455 t/s | — | 22.3 | 25.0 | — | historical |
+| `qwen3.6-35b` (12 threads, strict 0-11) | llama.cpp (CPU experts) | ~6.5K | 453 t/s | — | 22.2 | 25.0 | — | historical |
+| `qwen3.6-35b` (8 threads, strict 0-7) | llama.cpp (CPU experts) | ~6.5K | 453 t/s | — | 26.8 | 33.7 | — | historical |
+| `qwen3.6-35b` (6 threads, strict 0-5, promoted) | llama.cpp (CPU experts) | ~6.5K | 453 t/s | — | 31.6 | 36.9 | — | historical — prefill unaffected, decode +~5% over 16 threads |
+| `qwen3.6-35b` (ub512, dGPU MTP N=34) | llama.cpp (dGPU + CPU experts) | ~6.5K | 334-431 t/s | — | 44.9 | — | — | 2026-08-06 |
+| `qwen3.6-35b` (ub2048, dGPU MTP N=34) | llama.cpp (dGPU + CPU experts) | ~6.5K | 1011-1324 t/s | — | 46.4-46.9 | — | — | 2026-08-06 — triples prefill; promoted where VRAM allows |
+| `gemma-4-26b` (Q4_K_M, no MTP, N=26) | llama.cpp (RTX 5070) | ~6.5K | 1721 t/s | — | 22.8 | — | — | 2026-08-06 — 412 MiB free after 1280px image |
+| `gemma-4-26b` (Q4_K_M + MTP, N=28) | llama.cpp (RTX 5070) | ~6.5K | 1660 t/s | — | 26.1 | — | 65%/75% | 2026-08-06 — 104 MiB free, too thin |
+| `gemma-4-26b` (Q4_K_M + MTP, N=30, promoted) | llama.cpp (RTX 5070) | ~6.5K | 1621 t/s | — | 24.9 | — | 60%/75% | 2026-08-06 — 1172 MiB free after image |
+| `qwen3.6-35b` (UD-Q4_K_M, CPU-offloaded) | llama.cpp (dGPU + CPU experts) | ~6.5K | 411 t/s | — | 31.4 | 36.6 | — | historical — 6985 MiB |
+| `qwen3.6-35b` (UD-Q4_K_XL, CPU-offloaded) | llama.cpp (dGPU + CPU experts) | ~6.5K | 408 t/s | — | 30.4 | 35.6 | — | historical — 7103 MiB; smaller quant did not win |
+| `qwen3.6-35b` (MTP-UD-Q4_K_M) | llama.cpp (RTX 5070) | ~6.5K | 1331 t/s | — | 47.6 | 42.0 | 60%/77% | 2026-08-06 — tools/quality 4/4 |
+| `qwen3.6-35b` (MTP-UD-Q3_K_XL) | llama.cpp (RTX 5070) | ~6.5K | 1477 t/s | — | 43.3 | 37.8 | 58%/78% | 2026-08-06 — tools/quality 4/4 |
+| `qwen3.6-35b` (CUDA dGPU + CPU experts) | llama.cpp (Vulkan diagnostic) | ~6.5K | 425 t/s | — | 29.3 | — | — | 2026-08 — CUDA baseline |
+| `qwen3.6-35b` (Vulkan dGPU + CPU experts) | llama.cpp (Vulkan diagnostic) | ~6.5K | 224.8 t/s | — | 9.67 | — | — | 2026-08 — diagnostic only |
+| `qwen3.6-35b` (Vulkan dGPU + Arc experts) | llama.cpp (Vulkan diagnostic) | ~6.5K | 135.5 t/s | — | 12.00 | — | — | 2026-08 — diagnostic only |
+| `whisper.cpp large-v3-turbo` (ASR, -t 8) | whisper.cpp (CPU) | 60 s clip | — | 18.5-20.6 s | — | — | — | historical — not an LLM; transcript wall time |
+| `qwen3.6-35b` (temp 1.0, presence penalty 1.5, as shipped) | llama.cpp (7900 XTX) | ~6.5K | — | — | 150.4 | — | 57%/73% | retired 2026-10-17 — sampler tuning |
+| `qwen3.6-35b` (temp 1.0, presence penalty 0.0) | llama.cpp (7900 XTX) | ~6.5K | — | — | 177.7 | — | 61%/80% | retired 2026-10-17 |
+| `qwen3.6-35b` (temp 0.7, presence penalty 0.0) | llama.cpp (7900 XTX) | ~6.5K | — | — | 177.6 | — | 63%/80% | retired 2026-10-17 |
+| `qwen3.6-35b` (temp 0.6, presence penalty 0.0, promoted) | llama.cpp (7900 XTX) | ~6.5K | — | — | 177.6 | — | 63%/80% | retired 2026-10-17 |
+| `gemma-4-26b-a4b` (n-max 2, p-min default, promoted) | llama.cpp (RTX 5070) | ~6.5K | — | — | 40.1 | — | 47%/81% | 2026-10-18 — quality 4/4 |
+| `gemma-4-26b-a4b` (n-max 3) | llama.cpp (RTX 5070) | ~6.5K | — | — | 34.9 | — | 34%/59% | 2026-10-18 — quality 4/4, rejected |
+| `gemma-4-26b-a4b` (n-max 2, spec-draft-p-min 0.8) | llama.cpp (RTX 5070) | ~6.5K | — | — | 28.8 | — | 87%/98% | 2026-10-18 — acceptance up, deep down; rejected |
+| `qwen3.6-35b` (projector on CPU, N=35, promoted) | llama.cpp (RTX 5070) | ~6.5K | — | — | 39.8 | — | — | retired 2026-10-18 — 6746 MiB after image, 1405 MiB free |
+| `qwen3.6-35b` (projector on CPU, N=34) | llama.cpp (RTX 5070) | ~6.5K | — | — | 38.7 | — | — | retired 2026-10-18 — 7152 MiB after image, 999 MiB free |
+| `qwen3.6-35b` (projector on CPU, N=33) | llama.cpp (RTX 5070) | ~6.5K | — | — | 39.9 | — | — | retired 2026-10-18 — 7482 MiB after image, 669 MiB free |
+| `tiel-coder-35b` (n-max 2 / Q3_K_S head, control) | llama.cpp (RTX 5070) | ~6.5K | — | — | — | — | 47-51%/55% | retired 2026-10-18 — tools/quality 4/4 |
+| `tiel-coder-35b` (n-max 2 / Q8_0 head) | llama.cpp (RTX 5070) | ~6.5K | — | — | — | — | 45-51%/57% | retired 2026-10-18 — needs N=36; tools/quality 4/4 |
+| `tiel-coder-35b` (n-max 3 / Q8_0 head) | llama.cpp (RTX 5070) | ~6.5K | — | — | — | — | 39%/53% | retired 2026-10-18 — worse; tools/quality 4/4 |
+| `qwen3.6-35b` (mmap, default load mode) | llama.cpp (dGPU + CPU experts) | ~6.5K | 334 t/s | — | 44.9 | — | — | historical |
+| `qwen3.6-35b` (`--load-mode none`) | llama.cpp (dGPU + CPU experts) | ~6.5K | 667 t/s | — | 48.6 | — | — | historical — doubles prefill, no cold-start penalty |
+| `gemma-4-26b` (UD-Q4_K_M) | llama.cpp (RTX 5070) | ~6.5K | 1722 t/s | — | 22.8 | — | — | 2026-08-06 — tools 4/4, quality 4/4 |
+| `gemma-4-26b` (UD-Q4_K_XL) | llama.cpp (RTX 5070) | ~6.5K | 1718 t/s | — | 22.8 | — | — | 2026-08-06 — tools 4/4, quality 3/4; rejected |
+| `qwen3.6-35b` (MTP acceptance, shallow) | llama.cpp (dGPU + CPU experts) | ~0K | — | — | — | — | 56-65% | 2026-08-06 — acceptance by depth, stable across quants |
+| `qwen3.6-35b` (MTP acceptance, deep) | llama.cpp (dGPU + CPU experts) | ~6.5K | — | — | — | — | 77-78% | 2026-08-06 |
+| `qwen3.6-35b` (MTP + parallel 1, @6.5K) | llama.cpp (dGPU + CPU experts) | ~6.5K | — | — | 46.8-47.6 | — | 77-78% @depth | 2026-08 — 7275 MiB; children serialize at concurrency 1 |
+| `qwen3.6-35b` (MTP + parallel 1, @58K) | llama.cpp (dGPU + CPU experts) | 58K | — | — | 40.4 | — | — | 2026-08 — deep penalty at agent context depth |
+| `qwen3.6-35b` (no MTP + parallel 3, kv-unified, @6.5K) | llama.cpp (dGPU + CPU experts) | ~6.5K | — | — | 29.7-31.2 | — | — | 2026-08 — ~6100 MiB (~1.1 GB freed); 3-way concurrency unproven |
+| `qwen3.6-35b` (no MTP + parallel 3, kv-unified, @58K) | llama.cpp (dGPU + CPU experts) | 58K | — | — | 15.6 | — | — | 2026-08 — rejected; loss worst exactly at agent depth |
+| `gemma-4-e2b` (no MTP, ub2048) | llama.cpp (Arc iGPU) | ~6.5K | 704 t/s | — | 14.3 | 17.1 | — | 2026-08-06 — 2 rounds, one session |
+| `gemma-4-e2b` (no MTP, ub1024) | llama.cpp (Arc iGPU) | ~6.5K | 672 t/s | — | 14.3 | 16.8 | — | 2026-08-06 |
+| `gemma-4-e2b` (+MTP, ub2048) | llama.cpp (Arc iGPU) | ~6.5K | 726 t/s | — | 12.2 | 18.3 | 37%/41% | 2026-08-06 — MTP improves shallow, destroys deep |
+| `gemma-4-e2b` (+MTP, ub1024) | llama.cpp (Arc iGPU) | ~6.5K | 695 t/s | — | 11.5 | 18.6 | 39%/29% | 2026-08-06 |
+| `gemma-4-e4b` (no MTP, ub1024) | llama.cpp (Arc iGPU) | ~6.5K | 481 t/s | — | 10.1 | 11.3 | — | 2026-08-06 |
+| `gemma-4-e4b` (+MTP, ub1024) | llama.cpp (Arc iGPU) | ~6.5K | 473 t/s | — | 9.8 | 13.4 | 39%/38% | 2026-08-06 |
+| `gemma-4-e4b` (+MTP, ub2048) | llama.cpp (Arc iGPU) | ~6.5K | 504 t/s | — | 8.9 | 13.7 | 38%/38% | 2026-08-06 |
+| `gemma-4-e2b` (ub1024, superseded ubatch sweep) | llama.cpp (Arc iGPU) | ~6.5K | 672 t/s | — | 14.3 | 16.8 | — | 2026-08-06 — 3 rounds, no MTP; old sweep superseded |
+| `gemma-4-e2b` (ub2048, promoted) | llama.cpp (Arc iGPU) | ~6.5K | 704 t/s | — | 14.3 | 17.1 | — | 2026-08-06 — 3 rounds, no MTP |
+| `gemma-4-e2b` (q8_0 KV) | llama.cpp (Arc iGPU) | 53K | 715 t/s | — | 14.4 | 17.0 | — | 2026-08-06 — 3 rounds; needle found at 464 t/s |
+| `gemma-4-e2b` (f16 KV) | llama.cpp (Arc iGPU) | 53K | 727 t/s | — | 15.0 | 17.7 | — | 2026-08-06 — +4% deep inside noise; needle found at 463 t/s |

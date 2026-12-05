@@ -153,17 +153,6 @@ services:
       - STRATA_SET=ple-io=direct STRATA_SCORES_THREAD=1 vram-reserve-mib=4096 conversation-cache-mib=12288 conversation-spill-persist=on conversation-spill-mib=32768 conversation-cache-slots=2 conversation-cache-min-tokens=10000
       - PARALLEL=1
 
-  laptop_strata:
-    profiles:
-      - laptop_strata
-    <<: *strata_common
-    container_name: laptop_strata
-    volumes:
-      - ${LLAMA_MODELS_DIR:-${HOME}/.llama/models}:/models:z
-      - ${STRATA_DATA_DIR:-/var/mnt/data/llama/strata}:/data:z
-    ports:
-      - 8080:8080
-
   whisper_cpp:
     profiles:
       - whisper

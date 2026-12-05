@@ -4,7 +4,8 @@ Self-hosted inference for the Hermes agent across two machines. One OpenAI-compa
 endpoint, stable model names, per-machine engine behind them.
 
 This file is **how to run it**. For why anything is tuned the way it is — and the traps
-that cost hours — read [`AGENTS.md`](AGENTS.md).
+that cost hours — read [`AGENTS.md`](AGENTS.md). Current and legacy throughput figures live
+in [`MEASUREMENTS.md`](MEASUREMENTS.md).
 
 > Current names (2026-12-04): desktop profile `strata` runs container `strata` (NVIDIA
 > Qwen4, host :8081); `server_work` runs container `strata_hip` (:8080); the laptop
