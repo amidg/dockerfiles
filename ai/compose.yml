@@ -100,12 +100,12 @@ services:
       - no_proxy=localhost,127.0.0.1
       - ZES_ENABLE_SYSMAN=1
 
-  # strata (NVIDIA Qwen4) and server_work (AMD Swift) are independent and can run together.
+  # strata desktop
   strata:
     profiles:
       - strata
     <<: *strata_common
-    container_name: strata
+    container_name: strata_nvda
     volumes:
       - ${LLAMA_MODELS_DIR:-${HOME}/.llama/models}:/models:z
       - ${STRATA_DATA_DIR:-/var/mnt/data/llama/strata}:/data:z
@@ -167,7 +167,6 @@ services:
   whisper_cpp:
     profiles:
       - laptop
-      - strata
       - server_work
     image: ghcr.io/ggml-org/whisper.cpp:main
     container_name: whisper_cpp
