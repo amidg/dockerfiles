@@ -1,0 +1,13 @@
+services:
+  litellm:
+    container_name: litellm
+    ports:
+      - 127.0.0.1:4000:4000
+    volumes:
+      - ./litellm-config.laptop.yaml:/app/config.yaml:z,ro
+    profiles:
+      - litellm
+      - intel_llama_cpp
+      - nvidia_llama_cpp
+      - intel_npu_llama_cpp
+      - laptop

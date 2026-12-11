@@ -17,9 +17,9 @@ The configs are the source of truth for current flags. This table is the stable 
 
 | machine / hardware | engine | container (compose profile) | host port | what it serves |
 |---|---|---|---|---|
-| desktop, RTX 5070 Ti 16 GB + 96 GB RAM | Strata CUDA (`0.2.27-cuda13`, q4-lite engine) | `strata_nvda` (`strata`) | 8081 → 8080 | `qwen4-35b-a3b` = UD-IQ4_XS, 524288 ctx, `KV=int8`, `VISION=cpu`, MTP auto, `PARALLEL=1` |
+| desktop, RTX 5070 Ti 16 GB + 96 GB RAM | Strata CUDA (`0.2.28-cuda13`, q4-lite engine) | `strata_nvda` (`strata`) | 8081 → 8080 | `qwen4-35b-a3b` = UD-IQ4_XS, 524288 ctx, `KV=int8`, `VISION=cpu`, MTP auto, `PARALLEL=1` |
 | desktop, 7900 XTX 24 GB (drives the display) | Strata HIP (image pinned in `compose.yml`) | `strata_hip` (`server_work`) | 8080 | `qwen3.8-flash-next` = Swift 1.5 IQ3_S, 524288 ctx, `KV=k8v4`, `VISION=cpu`, 48 GiB arena pin, 4096 MiB VRAM reserve |
-| laptop, RTX 5070 8 GB + host RAM | Strata CUDA (dedicated `strata_laptop` service) | `strata_laptop` (`strata_laptop`) | 8081 → 8080 | `qwen4-35b-a3b-laptop` = UD-IQ4_XS, 262144 ctx, `KV=int8`, `VISION=cpu` |
+| laptop, RTX 5070 8 GB + host RAM | Strata CUDA (dedicated `strata_laptop` service) | `strata_laptop` (`strata_laptop`) | 8081 → 8080 | `qwen4-35b-a3b-laptop` = GSQ-RCO-IQ3_XXS (ISTA), 524288 ctx, `KV=int8`, `VISION=cpu`, `DRAFTING=mtp` |
 | laptop, RTX 5070 8 GB | llama.cpp via llama-swap, on demand | `llama_swap_nvidia` (`nvidia_llama_cpp`) | 8081 | `gemma-4-26b-a4b`, `gemma-4-e4b`; **mutually exclusive with local `strata_laptop` on :8081**; supports `POST /api/models/unload` with a JSON body |
 | laptop, Arc Pro iGPU | llama.cpp via llama-swap | `llama_swap_intel` (`laptop`) | 8082 | `embeddinggemma-2` resident, `gemma-4-e2b` / `lfm3-omni-2b` on request |
 | both, CPU | whisper.cpp | `whisper_cpp` (`whisper`, in all profiles) | 8083 | STT; Hermes calls it directly, **not** through LiteLLM |
@@ -28,8 +28,12 @@ The configs are the source of truth for current flags. This table is the stable 
 
 Gateway aliases: desktop `qwen4-35b-a3b` → `strata_nvda:8080`, `qwen3.8-flash-next` →
 `strata_hip:8080`; laptop declares `qwen4-35b-a3b-laptop` → its local
-`strata_laptop:8080`. The laptop runs a dedicated `strata_laptop` service — same image and
-weights as desktop `strata_nvda`, capped at 262144 ctx to save host RAM. On :8081 the
+`strata_laptop:8080`. The laptop runs a dedicated `strata_laptop` service — same image as desktop `strata_nvda`,
+ISTA GSQ-RCO IQ3_XXS weights at the same 524288 ctx (the smaller trunk, ~14 GiB vs 18.5 GiB,
+pays for the window on 62 GiB host RAM; RAM headroom at 500K is roughly ~12 GiB vs ~7 GiB
+measured with UD-IQ4_XS). Its MTP draft layer is built from the model file's own `blk.40`
+(576 MiB VRAM, no download; needs Control ≥ 0.1.76 / engine q4-lite ≥ 0.1.76, which the
+0.2.28 image pulls from the signed feed on first start). On :8081 the
 laptop runs either `strata_laptop` or `llama_swap_nvidia`, never both.
 `qwen3.8-flash-next` deliberately names Swift weights — do not rename it without the user.
 

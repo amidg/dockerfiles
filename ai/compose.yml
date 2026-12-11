@@ -2,7 +2,7 @@ x-strata: &strata_common
   extends:
     file: ../base.yml
     service: base_nvidia
-  image: ghcr.io/niko1221/strata:0.2.27-cuda13
+  image: ghcr.io/niko1221/strata:0.2.28-cuda13
   restart: unless-stopped
   networks:
     - llama-swap-network
@@ -123,13 +123,13 @@ services:
     container_name: strata_laptop
     environment:
       - no_proxy=localhost,127.0.0.1
-      - MODEL=UD-IQ4_XS
+      - MODEL=GSQ-RCO-IQ3_XXS
       - FAMILY=qwen4-35b-a3b
-      - MODEL_PATH=/models/qwen4-35b-a3b-ud-iq4-xs
-      - CONTEXT=262144
+      - MODEL_PATH=/models/qwen4-35b-a3b-gsq-rco-iq3-xxs
+      - CONTEXT=524288
       - VISION=cpu
       - KV=int8
-      - DRAFTING=auto
+      - DRAFTING=mtp
       - PARALLEL=1
       - STRATA_SET=ple-io=direct
       - STRATA_RAM_KEEP_GIB=8
@@ -194,11 +194,10 @@ services:
         "exec whisper-server -t 8 -m /models/ggml-large-v3-turbo.bin --host 0.0.0.0 --port 9090 --request-path /v1/audio --inference-path /transcriptions --convert",
       ]
 
-  base_litellm: &base_litellm
-    profiles:
-      - null_profile
+  # Host-specific name, bind, config mount and profiles are in the
+  # compose.litellm-{laptop,desktop}.yml overlays; pass both -f files.
+  litellm:
     image: ghcr.io/berriai/litellm:main-latest
-    container_name: litellm
     env_file:
       - path: ./litellm.env
         required: true
@@ -206,35 +205,11 @@ services:
       - no_proxy=localhost,127.0.0.1
     networks:
       - llama-swap-network
-    ports:
-      - 127.0.0.1:4000:4000
     depends_on:
       postgres:
         condition: service_healthy
     command:
       ["--config", "/app/config.yaml", "--host", "0.0.0.0", "--port", "4000"]
-
-  litellm:
-    <<: *base_litellm
-    profiles:
-      - litellm
-      - intel_llama_cpp
-      - nvidia_llama_cpp
-      - intel_npu_llama_cpp
-      - laptop
-    volumes:
-      - ./litellm-config.laptop.yaml:/app/config.yaml:z,ro
-
-  litellm_server:
-    <<: *base_litellm
-    container_name: litellm_server
-    profiles:
-      - strata
-      - server_work
-    volumes:
-      - ./litellm-config.desktop.yaml:/app/config.yaml:z,ro
-    ports:
-      - 4000:4000
 
 volumes:
   litellm_postgres:
