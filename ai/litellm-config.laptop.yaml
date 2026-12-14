@@ -86,7 +86,7 @@ model_list:
 
   - model_name: qwen4-35b-a3b-laptop
     litellm_params:
-      model: openai/qwen4-35b-a3b-gsq-rco-iq3_xxs
+      model: openai/qwen4-35b-a3b-gsq-rco-iq3_s
       api_base: http://strata_laptop:8080/v1
       api_key: os.environ/STRATA_API_KEY
       allowed_openai_params: ["reasoning_effort"]

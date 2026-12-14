@@ -11,13 +11,13 @@ x-strata: &strata_common
   stop_grace_period: 2m
   environment:
     - no_proxy=localhost,127.0.0.1
-    - MODEL=UD-IQ4_XS
+    - MODEL=GSQ-RCO-IQ3_S
     - FAMILY=qwen4-35b-a3b
-    - MODEL_PATH=/models/qwen4-35b-a3b-ud-iq4-xs
+    - MODEL_PATH=/models/qwen4-35b-a3b-gsq-rco-iq3_s
     - CONTEXT=524288
     - VISION=cpu
     - KV=int8
-    - DRAFTING=auto
+    - DRAFTING=mtp
     - PARALLEL=1
     - STRATA_SET=ple-io=direct
     - STRATA_RAM_KEEP_GIB=8
@@ -123,9 +123,9 @@ services:
     container_name: strata_laptop
     environment:
       - no_proxy=localhost,127.0.0.1
-      - MODEL=GSQ-RCO-IQ3_XXS
+      - MODEL=GSQ-RCO-IQ3_S
       - FAMILY=qwen4-35b-a3b
-      - MODEL_PATH=/models/qwen4-35b-a3b-gsq-rco-iq3-xxs
+      - MODEL_PATH=/models/qwen4-35b-a3b-gsq-rco-iq3_s
       - CONTEXT=524288
       - VISION=cpu
       - KV=int8

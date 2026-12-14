@@ -21,8 +21,8 @@ via `env_file` — do not interpolate those secrets from `${...:-default}` in `c
 
 | engine | files |
 |---|---|
-| `strata_nvda` (desktop) | `qwen4-35b-a3b-ud-iq4-xs/` — UD-IQ4_XS shards |
-| `strata_laptop` (laptop) | `qwen4-35b-a3b-gsq-rco-iq3-xxs/` — ISTA GSQ-RCO IQ3_XXS shard 1, the BF16 n-gram table as a direct copy under the build's canonical `-00002-of-00002` name, `mmproj-BF16.gguf` |
+| `strata_nvda` (desktop) | `qwen4-35b-a3b-gsq-rco-iq3_s/` — Swift Qwen4 IQ3_S shard 1 + shard 2 (BF16 n-gram table) + `mmproj-Qwen4-35B-A3B-BF16.gguf`, published names |
+| `strata_laptop` (laptop) | same folder and three files as desktop (`qwen4-35b-a3b-gsq-rco-iq3_s/`), staged on the laptop's own drive |
 | `strata_hip` (desktop AMD) | Swift 1.5 `IQ3_S` shards with original filenames, plus `mmproj-Swift-Qwen3.8-Flash-Next-BF16.gguf` |
 | `llama_swap_nvidia` (laptop, on demand) | `gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf`, its `mmproj-F16.gguf` and MTP head; `gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf`, its mmproj and MTP head |
 | `llama_swap_intel` (laptop, Arc) | `gemma-4-E2B-it-Q4_K_M.gguf` + mmproj, `LFM3-Omni-2B-Q8_0.gguf` + mmproj, `embeddinggemma-2-Q8_0.gguf` |
@@ -37,24 +37,23 @@ hf download ukisai/Swift-1.5-Qwen3.8-Flash-Next-GSQ-RCO-GGUF \
   --local-dir "$LLAMA_MODELS_DIR"
 ```
 
-Example for the laptop Qwen4 GSQ-RCO build — download from ISTA's **main** (files from
-before 2026-12-07 carry the superseded MTP layer). Use the **BF16** n-gram table: the
-builds were quantized against it and all published scores were measured with it (Q8_0 is
-ISTA's disk-space fallback, unbenchmarked). The table is shard 2 of the build and must sit
-beside the model under the build's canonical name as a **direct copy, never a symlink**
-(Strata's engine reads BF16 tables natively — `ngram.cpp kPleFormats`):
+Both NVIDIA services use the same Swift Qwen4 GSQ-RCO IQ3_S build. Stage these three files
+from ukisai's repo with their **published filenames** (Control's own-file intake derives shard 2
+from shard 1's stem, so renaming breaks the pair). Keep them as direct file copies, never
+symlinks; shard 2 is the BF16 n-gram table — the bytes the build was quantized against — not
+Q8_0. Run this on each machine with that machine's `$LLAMA_MODELS_DIR`:
 
 ```bash
-D="$LLAMA_MODELS_DIR/qwen4-35b-a3b-gsq-rco-iq3-xxs"
-hf download ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF \
-  Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf \
-  ngram/Qwen4-35B-A3B-ngram-BF16.gguf --local-dir "$D"
-cp "$D/ngram/Qwen4-35B-A3B-ngram-BF16.gguf" "$D/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00002-of-00002.gguf"
-hf download unsloth/Qwen4-35B-A3B-GGUF mmproj-BF16.gguf --local-dir "$D"
+D="$LLAMA_MODELS_DIR/qwen4-35b-a3b-gsq-rco-iq3_s"
+hf download ukisai/Swift-Qwen4-35B-A3B-GSQ-RCO-GGUF \
+  Swift-Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf \
+  Swift-Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00002-of-00002.gguf \
+  mmproj-Qwen4-35B-A3B-BF16.gguf --local-dir "$D"
+(cd "$D" && sha256sum -c <(curl -sL https://huggingface.co/ukisai/Swift-Qwen4-35B-A3B-GSQ-RCO-GGUF/raw/main/SHA256SUMS | grep 'IQ3_S\|mmproj-Qwen4-35B-A3B-BF16'))
 ```
 
-Strata fetches its own MTP draft (the GSQ-RCO builds need no fetched draft — the drafter is
-built from the model file's own `blk.40`) and writes `<shard>.done` markers into `/data`, so model
+`HF_HUB_DISABLE_XET=1` if the Xet channel stalls on the large shards. The drafter is the
+build's own `blk.40` (no download); Strata writes `<shard>.done` markers into `/data`, so model
 and data directories are mounted writable with the `:z` SELinux label. Whisper's model is
 fetched with `download-ggml-model.sh large-v3-turbo` into `$LLAMA_MODELS_DIR/whisper`.
 
@@ -79,7 +78,7 @@ port bind, config mount and profiles come from the `compose.litellm-laptop.yml` 
 
 The AMD engine image is pulled as declared in `compose.yml` (currently
 `ghcr.io/niko1221/strata:latest-rocm-gfx110x`). The laptop runs a dedicated `strata_laptop`
-service — same image as the desktop's `strata_nvda`, ISTA GSQ-RCO IQ3_XXS weights, same
+service — same image as the desktop's `strata_nvda`, Swift Qwen4 GSQ-RCO IQ3_S weights, same
 `CONTEXT=524288`. `qwen4-35b-a3b-laptop` resolves to `strata_laptop:8080`.
 On port 8081 the laptop runs either `strata_laptop` (`--profile strata_laptop`) or
 `llama_swap_nvidia` (`--profile nvidia_llama_cpp`), never both.
@@ -117,8 +116,9 @@ reset through IPv6. A bind-mounted config edit needs `podman restart <container>
 | `localhost:8080` | desktop Strata `strata_hip` (AMD Swift), API key required; container-internal :8080 on both Strata services |
 
 Gateway names: `qwen4-35b-a3b` (desktop NVIDIA Strata), `qwen4-35b-a3b-laptop` (laptop's
-`strata_laptop`, 262144 ctx), `qwen3.8-flash-next` (Swift on desktop HIP), `hy4-flash` / `deepseek-v4.1-flash`
-(OpenCode Go), `embeddinggemma-2` with `gemini-embedding-2` fallback. Fallback chains are in
+`strata_laptop`, 524288 ctx), `qwen3.8-flash-next` (Swift on desktop HIP), `hy4-flash` / `deepseek-v4.1-flash`
+(OpenCode Go), `embeddinggemma-2` with `gemini-embedding-2` fallback. Both NVIDIA services serve
+the id `qwen4-35b-a3b-gsq-rco-iq3_s`; the gateway aliases stay unchanged. Fallback chains are in
 `litellm-config.{laptop,desktop}.yaml`.
 
 Benchmark harness: `git clone git@github.com:amidg/llm-benchmarking.git`, then
@@ -128,6 +128,9 @@ Benchmark harness: `git clone git@github.com:amidg/llm-benchmarking.git`, then
 
 One-sentence changes, newest context first; full rationale was removed from this file.
 
+- Both NVIDIA services switched from UD-IQ4_XS / ISTA IQ3_XXS to Swift Qwen4 GSQ-RCO IQ3_S
+  (ukisai repo, ISTA's IQ3_S allocation); served id `qwen4-35b-a3b-gsq-rco-iq3_s` on both;
+  benchmark pending.
 - Laptop Qwen4 switched from UD-IQ4_XS to ISTA GSQ-RCO IQ3_XXS on Strata 0.2.28 (Control
   0.1.76, engine q4-lite 0.1.76, in-file MTP draft) and the laptop window rose to 524288 to
   match desktop; benchmark pending, UD-IQ4_XS stays on desktop.
