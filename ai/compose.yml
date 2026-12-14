@@ -19,7 +19,7 @@ x-strata: &strata_common
     - KV=int8
     - DRAFTING=mtp
     - PARALLEL=1
-    - STRATA_SET=ple-io=direct
+    - STRATA_SET=ple-io=direct conversation-spill-mib=32768 conversation-spill-persist=on
     - STRATA_RAM_KEEP_GIB=8
     - STRATA_ALLOWED_HOSTS=strata,strata_hip,laptop_strata
     - API_KEY=sk-strata-hMg-yYcSKJUPs3rODHaNwHfbBXNwpzZt
@@ -131,7 +131,7 @@ services:
       - KV=int8
       - DRAFTING=mtp
       - PARALLEL=1
-      - STRATA_SET=ple-io=direct
+      - STRATA_SET=ple-io=direct conversation-spill-mib=32768 conversation-spill-persist=on
       - STRATA_RAM_KEEP_GIB=8
       - STRATA_ALLOWED_HOSTS=strata,strata_hip,laptop_strata
       - API_KEY=***

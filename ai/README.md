@@ -37,11 +37,13 @@ hf download ukisai/Swift-1.5-Qwen3.8-Flash-Next-GSQ-RCO-GGUF \
   --local-dir "$LLAMA_MODELS_DIR"
 ```
 
-Both NVIDIA services use the same Swift Qwen4 GSQ-RCO IQ3_S build. Stage these three files
-from ukisai's repo with their **published filenames** (Control's own-file intake derives shard 2
-from shard 1's stem, so renaming breaks the pair). Keep them as direct file copies, never
-symlinks; shard 2 is the BF16 n-gram table — the bytes the build was quantized against — not
-Q8_0. Run this on each machine with that machine's `$LLAMA_MODELS_DIR`:
+Both NVIDIA services use the same Swift Qwen4 GSQ-RCO IQ3_S build. Download from ukisai's repo,
+verify, then rename the two shards in place to Control's canonical ISTA names — the launcher's
+stricter check looks for `Qwen4-35B-A3B-GSQ-RCO-IQ3_S-0000N-of-00002.gguf`, and staging the
+published `Swift-...` names makes setup fail with "shard is missing". Renames are direct files,
+never symlinks or hardlinks; keep both shards from the same build. Shard 2 is the BF16 n-gram
+table (the bytes the build was quantized against), not Q8_0. Run this on each machine with that
+machine's `$LLAMA_MODELS_DIR`:
 
 ```bash
 D="$LLAMA_MODELS_DIR/qwen4-35b-a3b-gsq-rco-iq3_s"
@@ -50,6 +52,10 @@ hf download ukisai/Swift-Qwen4-35B-A3B-GSQ-RCO-GGUF \
   Swift-Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00002-of-00002.gguf \
   mmproj-Qwen4-35B-A3B-BF16.gguf --local-dir "$D"
 (cd "$D" && sha256sum -c <(curl -sL https://huggingface.co/ukisai/Swift-Qwen4-35B-A3B-GSQ-RCO-GGUF/raw/main/SHA256SUMS | grep 'IQ3_S\|mmproj-Qwen4-35B-A3B-BF16'))
+for n in 00001 00002; do
+  mv "$D/Swift-Qwen4-35B-A3B-GSQ-RCO-IQ3_S-$n-of-00002.gguf" \
+     "$D/Qwen4-35B-A3B-GSQ-RCO-IQ3_S-$n-of-00002.gguf"
+done
 ```
 
 `HF_HUB_DISABLE_XET=1` if the Xet channel stalls on the large shards. The drafter is the
@@ -128,6 +134,8 @@ Benchmark harness: `git clone git@github.com:amidg/llm-benchmarking.git`, then
 
 One-sentence changes, newest context first; full rationale was removed from this file.
 
+- Both NVIDIA services gained a 32768 MiB SSD conversation spill persisted across restarts;
+  corrected the IQ3_S staging recipe to rename Swift shards to Control's canonical names.
 - Both NVIDIA services switched from UD-IQ4_XS / ISTA IQ3_XXS to Swift Qwen4 GSQ-RCO IQ3_S
   (ukisai repo, ISTA's IQ3_S allocation); served id `qwen4-35b-a3b-gsq-rco-iq3_s` on both;
   benchmark pending.
