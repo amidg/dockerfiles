@@ -17,7 +17,7 @@ The configs are the source of truth for current flags. This table is the stable 
 
 | machine / hardware | engine | container (compose profile) | host port | what it serves |
 |---|---|---|---|---|
-| desktop, RTX 5070 Ti 16 GB + 96 GB RAM | Strata CUDA (`0.2.28-cuda13`, q4-lite engine) | `strata_nvda` (`strata`) | 8081 → 8080 | `qwen4-35b-a3b` = Swift Qwen4 GSQ-RCO-IQ3_S, 524288 ctx, `KV=int8`, `VISION=cpu`, MTP on the file's `blk.40` |
+| desktop, RTX 5070 Ti 16 GB + 96 GB RAM | Strata CUDA (`0.2.29-cuda13`, q4-lite engine) | `strata_nvda` (`strata`) | 8081 → 8080 | `qwen4-35b-a3b` = Swift Qwen4 GSQ-RCO-IQ3_S, 524288 ctx, `KV=int8`, `VISION=cpu`, MTP on the file's `blk.40` |
 | desktop, 7900 XTX 24 GB (drives the display) | Strata HIP (image pinned in `compose.yml`) | `strata_hip` (`server_work`) | 8080 | `qwen3.8-flash-next` = Swift 1.5 IQ3_S, 524288 ctx, `KV=k8v4`, `VISION=cpu`, 48 GiB arena pin, 4096 MiB VRAM reserve |
 | laptop, RTX 5070 8 GB + host RAM | Strata CUDA (dedicated `strata_laptop` service) | `strata_laptop` (`strata_laptop`) | 8081 → 8080 | `qwen4-35b-a3b-laptop` = Swift Qwen4 GSQ-RCO-IQ3_S, 524288 ctx, `KV=int8`, `VISION=cpu`, `DRAFTING=mtp` |
 | laptop, RTX 5070 8 GB | llama.cpp via llama-swap, on demand | `llama_swap_nvidia` (`nvidia_llama_cpp`) | 8081 | `gemma-4-26b-a4b`, `gemma-4-e4b`; **mutually exclusive with local `strata_laptop` on :8081**; supports `POST /api/models/unload` with a JSON body |

@@ -134,6 +134,8 @@ Benchmark harness: `git clone git@github.com:amidg/llm-benchmarking.git`, then
 
 One-sentence changes, newest context first; full rationale was removed from this file.
 
+- Both NVIDIA Strata services bumped from 0.2.28-cuda13 to the newest image tag 0.2.29-cuda13;
+  HIP follows `latest-rocm-gfx110x` (already 0.2.29). Feed components remain Control/engine 0.1.79.
 - Both NVIDIA services gained a 32768 MiB SSD conversation spill persisted across restarts;
   corrected the IQ3_S staging recipe to rename Swift shards to Control's canonical names.
 - Both NVIDIA services switched from UD-IQ4_XS / ISTA IQ3_XXS to Swift Qwen4 GSQ-RCO IQ3_S
