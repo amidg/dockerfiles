@@ -134,7 +134,7 @@ services:
       - STRATA_SET=ple-io=direct conversation-spill-mib=32768 conversation-spill-persist=on
       - STRATA_RAM_KEEP_GIB=8
       - STRATA_ALLOWED_HOSTS=strata,strata_hip,laptop_strata
-      - API_KEY=***
+      - API_KEY=sk-strata-hMg-yYcSKJUPs3rODHaNwHfbBXNwpzZt
 
   strata_hip:
     profiles:
