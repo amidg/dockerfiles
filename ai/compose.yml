@@ -228,6 +228,7 @@ services:
     <<: *litellm_base
     profiles:
       - desktop
+    container_name: litellm
     volumes:
       - ./litellm-config.desktop.yaml:/app/config.yaml:z,ro
 
