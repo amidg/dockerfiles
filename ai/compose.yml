@@ -139,6 +139,7 @@ services:
   strata_hip:
     profiles:
       - server_work
+      - desktop
     extends:
       file: ../base.yml
       service: base_amdgpu
@@ -196,13 +197,17 @@ services:
 
   # Host-specific name, bind, config mount and profiles are in the
   # compose.litellm-{laptop,desktop}.yml overlays; pass both -f files.
-  litellm:
+  litellm: &litellm_base
+    profiles:
+      - null_profile
     image: ghcr.io/berriai/litellm:main-latest
     env_file:
       - path: ./litellm.env
         required: true
     environment:
       - no_proxy=localhost,127.0.0.1
+    ports:
+      - 4000:4000
     networks:
       - llama-swap-network
     depends_on:
@@ -210,6 +215,21 @@ services:
         condition: service_healthy
     command:
       ["--config", "/app/config.yaml", "--host", "0.0.0.0", "--port", "4000"]
+
+  litellm_laptop:
+    <<: *litellm_base
+    profiles:
+      - laptop
+    container_name: litellm
+    volumes:
+      - ./litellm-config.laptop.yaml:/app/config.yaml:z,ro
+
+  litellm_desktop:
+    <<: *litellm_base
+    profiles:
+      - desktop
+    volumes:
+      - ./litellm-config.desktop.yaml:/app/config.yaml:z,ro
 
 volumes:
   litellm_postgres:
