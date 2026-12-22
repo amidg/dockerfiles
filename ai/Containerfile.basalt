@@ -1,0 +1,35 @@
+FROM nvcr.io/nvidia/cuda:13.4.3-runtime-ubuntu24.04
+
+ARG BASALT_VERSION=0.10.0
+ARG BASALT_SHA256=9770620da927d1cb6e6d3e0a5235f04f3cd12d49457ae837060ded0833251392
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates python3 curl \
+      libavcodec60 libavformat60 libavutil58 libswscale7 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+
+RUN curl -fsSL \
+      "https://github.com/jesdga95/basalt/releases/download/v${BASALT_VERSION}/basalt-v${BASALT_VERSION}-linux-x64.tar.gz" \
+      -o /tmp/basalt.tar.gz \
+    && echo "${BASALT_SHA256}  /tmp/basalt.tar.gz" | sha256sum -c - \
+    && mkdir -p /opt/basalt /data /models /run/secrets \
+    && tar -xzf /tmp/basalt.tar.gz -C /opt/basalt --strip-components=1 \
+    && rm -f /tmp/basalt.tar.gz
+
+WORKDIR /opt/basalt
+RUN UV_PYTHON=/usr/bin/python3 \
+    UV_PYTHON_PREFERENCE=only-system \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_CACHE_DIR=/tmp/uv-cache \
+    uv sync \
+    && rm -rf /tmp/uv-cache
+
+ENV HOME=/data \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PATH=/opt/basalt/bin:$PATH
+
+EXPOSE 8080
+ENTRYPOINT ["basalt", "serve", "--config", "/data/basalt_config.json", "--host", "0.0.0.0"]
