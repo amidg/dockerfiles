@@ -34,6 +34,9 @@ x-strata-nvda: &strata_nvda_base
 
 services:
   postgres:
+    profiles:
+      - laptop
+      - desktop
     image: postgres:16-alpine
     hostname: postgres
     container_name: litellm_postgres
@@ -131,6 +134,7 @@ services:
       - KV=int8
       - DRAFTING=mtp
       - PARALLEL=1
+      - GPU=${STRATA_GPU:-0}
       - STRATA_SET=ple-io=direct conversation-spill-mib=32768 conversation-spill-persist=on
       - STRATA_RAM_KEEP_GIB=8
       - STRATA_ALLOWED_HOSTS=strata,strata_hip,laptop_strata
