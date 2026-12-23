@@ -136,7 +136,7 @@ services:
       - DRAFTING=mtp
       - PARALLEL=1
       - GPU=${STRATA_GPU:-0}
-      - STRATA_SET=ple-io=direct resident-budget-gib=12 conversation-cache-mib=0 conversation-spill-mib=32768 conversation-spill-persist=on
+      - STRATA_SET=ple-io=direct resident-budget-gib=12 conversation-cache-mib=0 conversation-spill-mib=32768 conversation-spill-persist=on pool-affinity=p-cores aux-cpus=auto
       - STRATA_RAM_KEEP_GIB=8
       - STRATA_RESIDENT_HEADROOM_GIB=1
       - STRATA_ALLOWED_HOSTS=strata,strata_hip,laptop_strata
