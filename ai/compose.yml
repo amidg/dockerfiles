@@ -124,6 +124,7 @@ services:
     profiles:
       - strata_laptop
     container_name: strata_laptop
+    mem_limit: 20g
     environment:
       - no_proxy=localhost,127.0.0.1
       - MODEL=GSQ-RCO-IQ3_S
@@ -135,8 +136,9 @@ services:
       - DRAFTING=mtp
       - PARALLEL=1
       - GPU=${STRATA_GPU:-0}
-      - STRATA_SET=ple-io=direct conversation-spill-mib=32768 conversation-spill-persist=on
+      - STRATA_SET=ple-io=direct resident-budget-gib=12 conversation-cache-mib=0 conversation-spill-mib=32768 conversation-spill-persist=on
       - STRATA_RAM_KEEP_GIB=8
+      - STRATA_RESIDENT_HEADROOM_GIB=1
       - STRATA_ALLOWED_HOSTS=strata,strata_hip,laptop_strata
       - API_KEY=sk-strata-hMg-yYcSKJUPs3rODHaNwHfbBXNwpzZt
 
