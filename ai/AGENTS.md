@@ -4,12 +4,13 @@ Durable operating instructions for future agents. Read before editing any config
 is deliberately not a changelog: it records how the stack is run, which engine belongs on
 which hardware, the limits, and how to judge a measurement. It should not need daily edits.
 
-- Numbers: [`MEASUREMENTS.md`](MEASUREMENTS.md) — Laptop / Desktop / Legacy tables.
-- One-line history and rejected options: the Legacy section of that file. Older dated
-  rationale was removed from this file and remains recoverable from git history.
+- Numbers: [`MEASUREMENTS.md`](MEASUREMENTS.md) — Laptop / Desktop tables.
+- History, rejected options and older evaluations: the `Laptop Tuning/Strata Tuning.md` page
+  in the Obsidian vault (Historical references). Older dated rationale remains recoverable
+  from git history.
 - Runbook and download steps: [`README.md`](README.md).
 - Working flags: the `*.yml` / `*.yaml` files. Configs carry **no comments**; rationale goes
-  in `MEASUREMENTS.md` (Legacy bullets), never next to the flag it explains.
+  in the `Strata Tuning.md` archive, never next to the flag it explains.
 
 ## Where each engine runs
 
@@ -109,11 +110,12 @@ in `MEASUREMENTS.md`; do not leave loose numbers in configs or in this file.
 1. **Keep the current performance tables up to date.** After every benchmark run, or any
    config change that moves a number, update the Laptop/Desktop tables in
    `MEASUREMENTS.md` in the same commit. When a measurement becomes obsolete — retired
-   model, rejected config, superseded arm — **move its row to the Legacy table**, with a
-   one-line reason. Never delete a measurement silently.
+   model, rejected config, superseded arm — **move its row to the archive** (`Laptop
+   Tuning/Strata Tuning.md`, Historical references), with a one-line reason. Never delete a
+   measurement silently.
 2. Change one variable per arm; add the isolating arm if a proposal changes two things.
-3. Record rejected options as a single Legacy bullet, not a new narrative section. Only
-   change this file when topology, engine choice, an invariant or the verification
+3. Record rejected options as a single bullet in the archive, not a new narrative section.
+   Only change this file when topology, engine choice, an invariant or the verification
    procedure actually changes.
 4. Never promote on speed alone — tool calling, structured output, long-context retrieval
    and vision must be no worse.
