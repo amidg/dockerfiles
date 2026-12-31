@@ -201,6 +201,41 @@ services:
         "exec whisper-server -t 8 -m /models/ggml-large-v3-turbo.bin --host 0.0.0.0 --port 9090 --request-path /v1/audio --inference-path /transcriptions --convert",
       ]
 
+  comfyui:
+    profiles:
+      - comfyui
+    image: docker.io/mixa3607/comfyui-sm120:latest-cuda-13.2-cudnn9
+    container_name: comfyui
+    restart: unless-stopped
+    networks:
+      - llama-swap-network
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["GPU-0977adcf-2859-cf09-8a3c-e0799757655c"]
+              capabilities: [gpu]
+    volumes:
+      - ${COMFYUI_DATA_DIR:-/var/mnt/data/comfyui}:/data:z
+      - ${LLAMA_MODELS_DIR:-${HOME}/.llama/models}/qwen-image-2.1-turbo:/models:ro,z
+      - ./comfyui/extra_model_paths.yaml:/config/extra_model_paths.yaml:ro,z
+      - ./comfyui/workflows/qwen-image-2.1-turbo.json:/data/custom_nodes/ComfyUI-OpenAI-Adapter/workflows/qwen-image-2.1-turbo.json:ro,z
+      - ./comfyui/workflows/qwen-image-2.1-turbo.meta.json:/data/custom_nodes/ComfyUI-OpenAI-Adapter/workflows/qwen-image-2.1-turbo.meta.json:ro,z
+    ports:
+      - 127.0.0.1:8188:8188
+    mem_limit: 24g
+    environment:
+      - no_proxy=localhost,127.0.0.1
+      - PERSISTENCE_PATH=/data
+      - VENV_NAME=venv
+    command:
+      - --listen
+      - 0.0.0.0
+      - --extra-model-paths-config
+      - /config/extra_model_paths.yaml
+      - --use-sage-attention
+
   # Host-specific name, bind, config mount and profiles are in the
   # compose.litellm-{laptop,desktop}.yml overlays; pass both -f files.
   litellm: &litellm_base

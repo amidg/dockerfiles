@@ -27,6 +27,7 @@ via `env_file` — do not interpolate those secrets from `${...:-default}` in `c
 | `llama_swap_nvidia` (laptop, on demand) | `gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf`, its `mmproj-F16.gguf` and MTP head; `gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf`, its mmproj and MTP head |
 | `llama_swap_intel` (laptop, Arc) | `gemma-4-E2B-it-Q4_K_M.gguf` + mmproj, `LFM3-Omni-2B-Q8_0.gguf` + mmproj, `embeddinggemma-2-Q8_0.gguf` |
 | `whisper_cpp` (both) | `whisper/ggml-large-v3-turbo.bin` |
+| `comfyui` (laptop eGPU) | `qwen-image-2.1-turbo/` — `diffusion_models/qwen-image-2.1-turbo-Q8_0.gguf` (`unsloth/Qwen-Image-2.1-Turbo-GGUF`), `text_encoders/qwen3vl_8b_w4a8.safetensors` (`Comfy-Org/Qwen-Image-2.1`), `vae/qwen_image_2.1_vae_bf16.safetensors` (`Comfy-Org/Qwen-Image-2.1`) |
 
 Example for Swift (the exact include pattern follows the quant in `compose.yml`):
 
@@ -87,7 +88,19 @@ The AMD engine image is pulled as declared in `compose.yml` (currently
 service — same image as the desktop's `strata_nvda`, Swift Qwen4 GSQ-RCO IQ3_S weights, same
 `CONTEXT=524288`. `qwen4-35b-a3b-laptop` resolves to `strata_laptop:8080`.
 On port 8081 the laptop runs either `strata_laptop` (`--profile strata_laptop`) or
-`llama_swap_nvidia` (`--profile nvidia_llama_cpp`), never both.
+`llama_swap_nvidia` (`--profile nvidia_llama_cpp`), never both. The image stack runs on the
+5070 Ti eGPU only and is never started together with `strata_laptop`:
+
+```bash
+# laptop: ComfyUI + Qwen-Image 2.1 Turbo on the eGPU (keep strata_laptop stopped)
+LLAMA_MODELS_DIR=/var/mnt/data/llama/models podman-compose -f ai/compose.yml --profile comfyui up -d
+```
+
+`comfyui` mounts the model tree at `/models` read-only (`ai/comfyui/extra_model_paths.yaml`),
+keeps ComfyUI state, custom nodes (`ComfyUI-GGUF`, `ComfyUI-OpenAI-Adapter`) and the `gguf`
+venv under `/var/mnt/data/comfyui`, and serves the workflow `qwen-image-2.1-turbo` as an
+OpenAI `/v1/images/generations` model on port 8188. OpenDesign's `custom-image` provider is
+configured with `baseUrl=http://comfyui:8188/v1`, `model=qwen-image-2.1-turbo`.
 
 ## 4. Verify
 
@@ -99,6 +112,8 @@ curl -s localhost:8080/metrics | jq '.engine | {arena_mib, expert_cache_mib, vra
 podman logs --tail 50 strata_laptop    # laptop; strata_nvda on desktop
 podman logs --tail 50 strata_hip
 curl -s localhost:8083/v1/audio/health                   # whisper.cpp, not /health
+curl -s localhost:8188/system_stats | jq '.system.comfyui_version'
+curl -s localhost:8188/v1/models | jq -r '.data[].id'    # qwen-image-2.1-turbo present
 
 curl -s localhost:4000/v1/chat/completions \
   -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H 'Content-Type: application/json' \
@@ -120,6 +135,7 @@ reset through IPv6. A bind-mounted config edit needs `podman restart <container>
 | `localhost:8082` | laptop Arc llama-swap — embeddings resident, small models on request |
 | `localhost:8083` | whisper.cpp STT — Hermes calls directly, not through LiteLLM |
 | `localhost:8080` | desktop Strata `strata_hip` (AMD Swift), API key required; container-internal :8080 on both Strata services |
+| `localhost:8188` | laptop ComfyUI on the 5070 Ti eGPU + OpenAI adapter — model `qwen-image-2.1-turbo`; OpenDesign `custom-image` baseUrl `http://comfyui:8188/v1` |
 
 Gateway names: `qwen4-35b-a3b` (desktop NVIDIA Strata), `qwen4-35b-a3b-laptop` (laptop's
 `strata_laptop`, 524288 ctx), `qwen3.8-flash-next` (Swift on desktop HIP), `hy4-flash` / `deepseek-v4.1-flash`

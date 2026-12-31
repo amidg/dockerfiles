@@ -38,6 +38,13 @@ so both LiteLLM `model:` fields moved with the quant. The laptop keeps a dedicat
 on it the laptop runs either `strata_laptop` or `llama_swap_nvidia`, never both.
 `qwen3.8-flash-next` deliberately names Swift weights — do not rename it without the user.
 
+`comfyui` owns the 5070 Ti eGPU and is mutually exclusive with `strata_laptop` (never start
+both — they share the eGPU and the 20 g-class memory budget; `strata_laptop` stays stopped
+while `comfyui` is up). Its OpenAI-compatible endpoint is `http://comfyui:8188/v1` with model
+id `qwen-image-2.1-turbo`; OpenDesign's `custom-image` provider calls it, so `comfyui` stays
+in `OD_ALLOWED_INTERNAL_HOSTS`. Custom nodes and the `gguf` package live in
+`/var/mnt/data/comfyui` (`custom_nodes/`, `venv/`); the workflow is in `ai/comfyui/`.
+
 ## Invariants — do not cross these without a measured reason
 
 - **Arena pin ≤ 48 GiB.** 40 GiB is the normal desktop contract; the HIP profile currently

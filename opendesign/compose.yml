@@ -28,7 +28,7 @@ services:
       OD_DISABLE_API_AUTH: "1"
       # Critique Theater: iterative quality pass on generated artifacts (off by default upstream).
       OD_CRITIQUE_ENABLED: "1"
-      OD_ALLOWED_INTERNAL_HOSTS: ${OD_ALLOWED_INTERNAL_HOSTS:-litellm_laptop}
+      OD_ALLOWED_INTERNAL_HOSTS: ${OD_ALLOWED_INTERNAL_HOSTS:-litellm_laptop,comfyui}
       OD_ALLOWED_ORIGINS: ${OD_ALLOWED_ORIGINS:-}
       # Read-only rootfs: writable XDG dirs in /tmp for the spawned opencode CLI.
       HOME: /tmp

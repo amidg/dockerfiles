@@ -1,0 +1,12 @@
+{
+  "display_name": "Qwen-Image 2.1 Turbo (GGUF Q8_0)",
+  "prompt_node": "4",
+  "prompt_field": "prompt",
+  "negative_node": "4",
+  "negative_field": "negative_prompt",
+  "size_nodes": ["5"],
+  "seed_nodes": ["9"],
+  "default_size": "1024x1024",
+  "timeout_seconds": 900,
+  "prompt_hint": "Qwen-Image 2.1 Turbo on the RTX 5070 Ti eGPU: 8 steps at CFG 1 with the Turbo sigma schedule; edit prompts by changing the text encoder node 4."
+}
