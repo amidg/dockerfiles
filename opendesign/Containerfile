@@ -19,8 +19,16 @@ RUN apk add --no-cache curl tar \
 # OpenCode 2.x removed. The daemon already spawns the child with cwd set, so
 # drop only that flag (capability-gated `--dangerously-skip-permissions` already
 # adapts automatically via `opencode run --help`).
+# Its hardcoded BYOK token limits (128k context / 16,384 output) truncate
+# deepseek-v4.1-flash's reasoning before it can emit HTML; use the model's real
+# limits from the OpenCode catalog / LiteLLM (1,000,000 context / 384,000 output).
+# OpenCode still caps each request at 256,000 output tokens internally.
 RUN sed -i "s|args.push('--dir', runtimeContext.cwd);|void runtimeContext.cwd; // OpenCode 2.x uses spawn cwd|" \
       /app/apps/daemon/dist/runtimes/defs/byok-opencode.js \
- && grep -q 'OpenCode 2.x uses spawn cwd' /app/apps/daemon/dist/runtimes/defs/byok-opencode.js
+ && sed -i -e 's/const DEFAULT_CONTEXT_TOKEN_LIMIT = 128_000;/const DEFAULT_CONTEXT_TOKEN_LIMIT = 1_000_000;/' \
+           -e 's/const DEFAULT_OUTPUT_TOKEN_LIMIT = 16_384;/const DEFAULT_OUTPUT_TOKEN_LIMIT = 384_000;/' \
+      /app/apps/daemon/dist/runtimes/byok-opencode.js \
+ && grep -q 'OpenCode 2.x uses spawn cwd' /app/apps/daemon/dist/runtimes/defs/byok-opencode.js \
+ && grep -q 'DEFAULT_OUTPUT_TOKEN_LIMIT = 384_000' /app/apps/daemon/dist/runtimes/byok-opencode.js
 
 USER 1001:1001

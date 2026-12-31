@@ -26,6 +26,8 @@ services:
       # peers are not socket-loopback, so Hermes' stdio MCP client needs auth
       # off to reach the daemon without a browser Basic-auth session.
       OD_DISABLE_API_AUTH: "1"
+      # Critique Theater: iterative quality pass on generated artifacts (off by default upstream).
+      OD_CRITIQUE_ENABLED: "1"
       OD_ALLOWED_INTERNAL_HOSTS: ${OD_ALLOWED_INTERNAL_HOSTS:-litellm_laptop}
       OD_ALLOWED_ORIGINS: ${OD_ALLOWED_ORIGINS:-}
       # Read-only rootfs: writable XDG dirs in /tmp for the spawned opencode CLI.
