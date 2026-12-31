@@ -94,9 +94,11 @@ On port 8081 the laptop runs either `strata_laptop` (`--profile strata_laptop`) 
 ```bash
 # laptop: ComfyUI + Qwen-Image 2.1 Turbo on the eGPU (keep strata_laptop stopped)
 LLAMA_MODELS_DIR=/var/mnt/data/llama/models podman-compose -f ai/compose.yml --profile comfyui up -d
+# internal dGPU instead: COMFYUI_GPU=0 ... (0 = RTX 5070 8 GB, 1 = RTX 5070 Ti eGPU, default 1)
 ```
 
-`comfyui` mounts the model tree at `/models` read-only (`ai/comfyui/extra_model_paths.yaml`),
+`comfyui` picks its GPU with `COMFYUI_GPU` (CDI index, default `1`; set `0` for the internal
+RTX 5070) and mounts the model tree at `/models` read-only (`ai/comfyui/extra_model_paths.yaml`),
 keeps ComfyUI state, custom nodes (`ComfyUI-GGUF`, `ComfyUI-OpenAI-Adapter`) and the `gguf`
 venv under `/var/mnt/data/comfyui`, and serves the workflow `qwen-image-2.1-turbo` as an
 OpenAI `/v1/images/generations` model on port 8188. OpenDesign's `custom-image` provider is

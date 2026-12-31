@@ -214,7 +214,7 @@ services:
         reservations:
           devices:
             - driver: nvidia
-              device_ids: ["GPU-0977adcf-2859-cf09-8a3c-e0799757655c"]
+              device_ids: ["${COMFYUI_GPU:-1}"]
               capabilities: [gpu]
     volumes:
       - ${COMFYUI_DATA_DIR:-/var/mnt/data/comfyui}:/data:z
