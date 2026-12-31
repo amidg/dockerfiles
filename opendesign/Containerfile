@@ -1,0 +1,26 @@
+FROM ghcr.io/nexu-io/od:latest
+
+# OpenDesign's BYOK chat spawns an `opencode` CLI that owns the agent/tool loop
+# (it does not call the OpenAI-compatible endpoint directly). Upstream od:latest
+# is Alpine/musl and ships no agent binary, so add the official musl build of
+# OpenCode v2.
+USER root
+ARG OPENCODE_VERSION=2.7.0
+RUN apk add --no-cache curl tar \
+ && curl -fsSL -o /tmp/opencode.tar.gz \
+      "https://opencode.ai/files/bin/${OPENCODE_VERSION}/opencode-linux-x64-baseline-musl.tar.gz" \
+ && echo "36e0e3b5ab6675c37cbbb5311b46c295526e64d3bff998725e2dffe44f352383  /tmp/opencode.tar.gz" | sha256sum -c - \
+ && tar -xzf /tmp/opencode.tar.gz -C /usr/local/bin \
+ && rm /tmp/opencode.tar.gz \
+ && chmod 755 /usr/local/bin/opencode \
+ && /usr/local/bin/opencode --version
+
+# od 0.27.3's byok-opencode runtime def still appends `--dir <cwd>`, which
+# OpenCode 2.x removed. The daemon already spawns the child with cwd set, so
+# drop only that flag (capability-gated `--dangerously-skip-permissions` already
+# adapts automatically via `opencode run --help`).
+RUN sed -i "s|args.push('--dir', runtimeContext.cwd);|void runtimeContext.cwd; // OpenCode 2.x uses spawn cwd|" \
+      /app/apps/daemon/dist/runtimes/defs/byok-opencode.js \
+ && grep -q 'OpenCode 2.x uses spawn cwd' /app/apps/daemon/dist/runtimes/defs/byok-opencode.js
+
+USER 1001:1001

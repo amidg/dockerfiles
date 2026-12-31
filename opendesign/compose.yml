@@ -1,0 +1,58 @@
+name: opendesign
+
+services:
+  opendesign:
+    image: localhost/opendesign:latest
+    build: .
+    container_name: opendesign
+    restart: unless-stopped
+    user: "1001:1001"
+    userns_mode: "keep-id:uid=1001,gid=1001"
+    ports:
+      - "7456:7456"
+    env_file:
+      - path: ./.env
+        required: true
+    environment:
+      NODE_ENV: production
+      NODE_OPTIONS: --max-old-space-size=192
+      # IPv6 wildcard (dual-stack) binds all container interfaces so published
+      # port 7456 works, while avoiding OpenDesign's hardcoded 127.0.0.1<->localhost
+      # powered-preview origin split: http://localhost:7456 is a first-class origin.
+      OD_BIND_HOST: "::0"
+      OD_PORT: 7456
+      OD_WEB_PORT: 7456
+      # Local-only (no firewalld allowance for 7456/tcp). Podman port-forwarded
+      # peers are not socket-loopback, so Hermes' stdio MCP client needs auth
+      # off to reach the daemon without a browser Basic-auth session.
+      OD_DISABLE_API_AUTH: "1"
+      OD_ALLOWED_INTERNAL_HOSTS: ${OD_ALLOWED_INTERNAL_HOSTS:-litellm_laptop}
+      OD_ALLOWED_ORIGINS: ${OD_ALLOWED_ORIGINS:-}
+      # Read-only rootfs: writable XDG dirs in /tmp for the spawned opencode CLI.
+      HOME: /tmp
+      XDG_CONFIG_HOME: /tmp/xdg-config
+      XDG_DATA_HOME: /tmp/xdg-data
+      XDG_CACHE_HOME: /tmp/xdg-cache
+    volumes:
+      - ${OPENDESIGN_DATA_ROOT:-/var/mnt/data/opendesign}:/app/.od:Z
+      # Read-only host opencode config (XDG_CONFIG_HOME=/tmp/xdg-config).
+      - ${HOME}/.config/opencode:/tmp/xdg-config/opencode:ro,z
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 384m
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:7456/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks:
+      - ai_llama-swap-network
+
+networks:
+  ai_llama-swap-network:
+    external: true
