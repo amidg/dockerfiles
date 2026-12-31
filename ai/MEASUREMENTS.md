@@ -95,6 +95,13 @@ load and thermals. `—` means the field was not recorded, not zero.
 | `qwen4-35b-a3b-laptop` (STQ-3.000bpw-16GB, eGPU RTX 5070 Ti over TB5, GPU=1, kv=int8, ple-io=direct, 524288 ctx, vision=dynamic) | basalt (CUDA 0.10.0) | 262K (263,574) | 8620.7 t/s | 30.6 s | 48.3 | 277.8 | —/58% | 2026-12-22 — ctx-sweep, cache_n=0 |
 | `qwen4-35b-a3b-laptop` (STQ-3.000bpw-16GB, eGPU RTX 5070 Ti over TB5, GPU=1, kv=int8, ple-io=direct, 524288 ctx, vision=dynamic) | basalt (CUDA 0.10.0) | 500K (499,764) | 7294.2 t/s | 68.5 s | 48.0 | 179.1 | —/58% | 2026-12-22 — ctx-sweep, cache_n=0; raw `llm-benchmarking/ctx-sweep-20261222-basalt-stq3-egpu/gateway.json` |
 
+## Image generation — laptop eGPU
+
+| model / config | engine | size / steps | time | VRAM peak | date / notes |
+|---|---|---:|---:|---:|---|
+| `qwen-image-2.1-turbo` (unsloth Q8_0 GGUF 7.64 GB + `qwen3vl_8b_w4a8` 6.31 GB + VAE bf16 0.68 GB), CFG 1, euler, ManualSigmas 8-step Turbo schedule | ComfyUI 0.50.0 (`mixa3607/comfyui-sm120`, sm_120, SageAttention 2, RTX 5070 Ti eGPU over CDI UUID, `--device nvidia.com/gpu=GPU-0977adcf…`) | 1024×1024 / 8 | 23.2 s first run (model load included); 7.1–11.1 s warm new prompt/seed | 14,096 MiB peak / 16,303 MiB; 12,720 MiB resident after | 2026-12-31 — via ComfyUI-OpenAI-Adapter (`/v1/images/generations`, model `qwen-image-2.1-turbo`), 100% GPU util during sampling; identical prompt+seed returns the ComfyUI cache in 1.0 s |
+| same | same | 1536×1024 / 8 | 11.1 s warm | — | 2026-12-31 |
+
 ## Desktop
 
 | Model / config | Engine | Context | Prefill | Time | Deep decode | Shallow decode | MTP acc | Date / notes |
